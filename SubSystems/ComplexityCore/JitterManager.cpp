@@ -342,11 +342,11 @@ void JitterManager::RunNextJitter()
 			for (size_t j = LastAssignedIndex + 1; j < NodesWithData.size(); j++)
 			{
 				NewThreadData->Nodes.push_back(NodesWithData[j]);
+				LastAssignedIndex = static_cast<int>(j);
 
 				CurrentlyAssignedObjects += static_cast<int>(ActiveObject->GetType() == DATA_SOURCE_TYPE::MESH ? NodesWithData[j]->TrianglesInCell.size() : NodesWithData[j]->PointsInCell.size());
 				if (CurrentlyAssignedObjects >= NumberOfObjectsPerThread)
 				{
-					LastAssignedIndex = static_cast<int>(j);
 					break;
 				}
 			}
