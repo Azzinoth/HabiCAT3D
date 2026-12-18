@@ -485,8 +485,8 @@ void FEColorRangeAdjuster::Render(bool bScreenshotMode)
 			CurrentColor = ImColor(int(ColorGiven.x * 255), int(ColorGiven.y * 255), int(ColorGiven.z * 255), 255);
 		}
 			
-		ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(WindowX, WindowY + RangeSize.y - i + 1) + RangePosition,
-			ImVec2(WindowX + RangeSize.x, WindowY + RangeSize.y - i) + RangePosition,
+		ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(WindowX, WindowY + RangeSize.y - i) + RangePosition,
+			ImVec2(WindowX + RangeSize.x, WindowY + RangeSize.y - i + 1) + RangePosition,
 			CurrentColor);
 	}
 
@@ -663,8 +663,6 @@ std::string FEGraphRender::FormatFloatWithPrecision(float Value, int Precision)
 void FEGraphRender::UpdateXLegend()
 {
 	XLegend.Clear();
-
-	std::vector<LegendItem>* Captions = &XLegend.GetAllItems();
 
 	if (Size.x <= 0.0f)
 		return;

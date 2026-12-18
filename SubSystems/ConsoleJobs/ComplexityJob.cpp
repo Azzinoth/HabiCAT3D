@@ -585,7 +585,7 @@ std::string ComplexityJobSettings::GetJitterQuality()
 // Number of jitters, more jitters, smoother result, but slower
 void ComplexityJobSettings::SetJitterQuality(std::string NewValue)
 {
-	auto& ListOFValidValues = JITTER_MANAGER.GetJitterVectorSetNames();
+	auto ListOFValidValues = JITTER_MANAGER.GetJitterVectorSetNames();
 	for (auto& Value : ListOFValidValues)
 	{
 		if (Value == NewValue)

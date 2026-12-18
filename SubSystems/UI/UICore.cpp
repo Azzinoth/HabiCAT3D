@@ -2,7 +2,7 @@
 using namespace FocalEngine;
 
 #include "../VersionInfo/HabiCAT3D_Version.h"
-#include "../VersionInfo/FEVersionInfo.h"
+#include "../FocalEngine/SubSystems/FEBasicApplication/VersionInfo/FEVersionInfo.h"
 FE_DEFINE_VERSION_INFO(HabiCAT3D_)
 
 UICore::UICore() {}

@@ -32,7 +32,7 @@ public:
 
 	std::vector<DataLayer*> GetAllLayersOfActiveObject();
 
-	int LayerManager::GetActiveLayerIndex();
+	int GetActiveLayerIndex();
 	DataLayer* GetActiveLayer();
 	size_t GetLayerCount();
 

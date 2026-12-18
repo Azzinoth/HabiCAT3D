@@ -1291,7 +1291,7 @@ void LayerRasterizationManager::ShowDebugWindow()
 	}
 }
 
-void LayerRasterizationManager::DebugRenderGrid(std::vector<FELine>& LinesToRender)
+void LayerRasterizationManager::DebugRenderGrid(std::vector<FELine> LinesToRender)
 {
 	AnalysisObject* ActiveObject = ANALYSIS_OBJECT_MANAGER.GetActiveAnalysisObject();
 	if (ActiveObject == nullptr)

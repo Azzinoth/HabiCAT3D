@@ -7,7 +7,7 @@ using namespace FocalEngine;
 #include "Shaders/PointCloudColorShader/CS.glsl"
 
 #include "../VersionInfo/HabiCAT3D_Version.h"
-#include "../VersionInfo/FEVersionInfo.h"
+#include "FocalEngine/SubSystems/FEBasicApplication/VersionInfo/FEVersionInfo.h"
 FE_DEFINE_VERSION_INFO(HabiCAT3D_)
 #define APPLICATION_VERSION_FLOAT (GetHabiCAT3D_VersionInfo().Major + GetHabiCAT3D_VersionInfo().Minor / 10.0f + GetHabiCAT3D_VersionInfo().Patch / 100.0f)
 
@@ -168,7 +168,7 @@ AnalysisObject* AnalysisObjectManager::LoadRUGFile(std::string FilePath)
 	if (!File.is_open())
 	{
 		LOG.Add(std::string("Can't open file: ") + FilePath + " in function LoadRUGFile.");
-		return false;
+		return nullptr;
 	}
 
 	File.seekg(0, std::ios::end);
@@ -177,7 +177,7 @@ AnalysisObject* AnalysisObjectManager::LoadRUGFile(std::string FilePath)
 	if (FileSize <= 0)
 	{
 		LOG.Add(std::string("Can't get file size: ") + FilePath + " in function LoadRUGFile.");
-		return false;
+		return nullptr;
 	}
 
 	char* Buffer = new char[4];

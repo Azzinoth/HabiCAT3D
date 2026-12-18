@@ -6,7 +6,7 @@ set(CMAKE_CONFIGURATION_TYPES Debug Release)
 
 # set the project name
 project(HabiCAT3D)
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 set(CMAKE_CXX_FLAGS_DEBUG "/MP /Zi /MTd /Od")
@@ -343,12 +343,4 @@ include_directories(
 	"ThirdParty/"
 )
 
-add_custom_command(TARGET HabiCAT3D PRE_BUILD
-    COMMAND ${CMAKE_COMMAND}
-        -D PROJECT_VERSION_PREFIX=HabiCAT3D_
-        -D PROJECT_VERSION_MAJOR=0
-        -D PROJECT_VERSION_MINOR=9
-        -D PROJECT_VERSION_PATCH=1
-        -D PROJECT_VERSION_DIR=${CMAKE_CURRENT_SOURCE_DIR}/VersionInfo
-        -P ${CMAKE_CURRENT_SOURCE_DIR}/VersionInfo/UpdateProjectVersion.cmake
-)
+fe_add_version_info(HabiCAT3D HabiCAT3D_ 0.9.1)

@@ -58,7 +58,7 @@ private:
 		int GeometryElementIndexToAdd = -1;
 		double TriangleArea = -1.0;
 
-		GridUpdateTask::GridUpdateTask(int FirstIndex, int SecondIndex, int GeometryElementIndexToAdd, double TriangleArea = -1.0)
+		GridUpdateTask(int FirstIndex, int SecondIndex, int GeometryElementIndexToAdd, double TriangleArea = -1.0)
 			: FirstIndex(FirstIndex), SecondIndex(SecondIndex), GeometryElementIndexToAdd(GeometryElementIndexToAdd), TriangleArea(TriangleArea) {}
 	};
 
@@ -126,7 +126,7 @@ private:
 	void DebugMouseClick();
 	void UpdateGridDebugDistributionInfo();
 	void DebugSelectCell(int X, int Y);
-	void DebugRenderGrid(std::vector<FELine>& LinesToRender = std::vector<FELine>{});
+	void DebugRenderGrid(std::vector<FELine> LinesToRender = std::vector<FELine>{});
 
 	float Progress = 0.0f;
 	static void OnCalculationsStart();

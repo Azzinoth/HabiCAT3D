@@ -12,7 +12,7 @@ DataLayer* AreaLayerProducer::Calculate()
 
 	MeshAnalysisData* CurrentMeshAnalysisData = ActiveObject->GetMeshAnalysisData();
 	if (CurrentMeshAnalysisData == nullptr)
-		return false;
+		return nullptr;
 
 	DataLayer* NewLayer = new DataLayer({ ActiveObject->GetID() });
 	NewLayer->SetType(LAYER_TYPE::TRIANGLE_AREA);
