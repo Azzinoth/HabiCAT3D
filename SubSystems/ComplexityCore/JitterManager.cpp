@@ -346,9 +346,7 @@ void JitterManager::RunNextJitter()
 
 				CurrentlyAssignedObjects += static_cast<int>(ActiveObject->GetType() == DATA_SOURCE_TYPE::MESH ? NodesWithData[j]->TrianglesInCell.size() : NodesWithData[j]->PointsInCell.size());
 				if (CurrentlyAssignedObjects >= NumberOfObjectsPerThread)
-				{
 					break;
-				}
 			}
 		}
 

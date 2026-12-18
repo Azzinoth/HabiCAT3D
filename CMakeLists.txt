@@ -29,13 +29,13 @@ set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 
 # Before engine is added, because engine links plugins that are in its Plugins folder at that moment.
 include(${CMAKE_CURRENT_SOURCE_DIR}/SubSystems/FocalEngine/SubSystems/PluginSystem/FEPlugins.cmake)
-fe_require_plugin(LASPlugin REPOSITORY Azzinoth/LASPlugin VERSION 1.0.1)
-fe_require_plugin(GDALPlugin REPOSITORY Azzinoth/GDALPlugin VERSION 1.0.1)
+fe_require_plugin(LASPlugin REPOSITORY Azzinoth/LASPlugin VERSION 1.0.2 SHA256 7b6406d5c4e902881f14aeffdd5cdc2640da4725d919a05c693302c009bf13ef)
+fe_require_plugin(GDALPlugin REPOSITORY Azzinoth/GDALPlugin VERSION 1.0.3 SHA256 c5e89e89f5df306b2c8c920d10462ab30c47a960f2234ad0a562367eac6c6eb4)
 
 option(HABICAT_MCP_SUPPORT "AI assistants could use HabiCAT through MCP server of MCPPlugin" OFF)
 if(HABICAT_MCP_SUPPORT)
-	fe_require_plugin(PythonPlugin REPOSITORY Azzinoth/PythonPlugin VERSION 1.0.1)
-	fe_require_plugin(MCPPlugin REPOSITORY Azzinoth/MCPPlugin VERSION 1.0.2)
+	fe_require_plugin(PythonPlugin REPOSITORY Azzinoth/PythonPlugin VERSION 1.0.2 SHA256 a3afed10e293b15ad3fbac7ac4aa967f35a350c30e831e8e046806380395f84f)
+	fe_require_plugin(MCPPlugin REPOSITORY Azzinoth/MCPPlugin VERSION 1.0.3 SHA256 bf63e3ac55e1a5ee2d4ba36e2d7d87b351d41966229d7ab16f0d59c735c80d88)
 endif()
 
 if(NOT TARGET FocalEngine)
