@@ -14,6 +14,30 @@ MeasurementGrid::~MeasurementGrid()
 		MAIN_SCENE_MANAGER.GetMainScene()->DeleteEntity(GridLinesEntity);
 	}
 
+	size_t ThreadCount = THREAD_POOL.GetThreadCount();
+	if (bUsingMultiThreading && Data.size() > ThreadCount)
+	{
+		std::vector<FEUUID> ThreadIDs;
+		for (size_t i = 0; i < ThreadCount; i++)
+		{
+			ThreadIDs.push_back(THREAD_POOL.CreateLightThread());
+			THREAD_POOL.ExecuteLightThread(ThreadIDs.back(), [this, i, ThreadCount]() {
+				for (size_t j = i; j < Data.size(); j += ThreadCount)
+					std::vector<std::vector<GridNode>>().swap(Data[j]);
+			});
+		}
+
+		for (size_t i = 0; i < ThreadIDs.size(); i++)
+		{
+			THREAD_POOL.WaitForLightThread(ThreadIDs[i]);
+		}
+
+		for (size_t i = 0; i < ThreadIDs.size(); i++)
+		{
+			THREAD_POOL.RemoveLightThread(ThreadIDs[i]);
+		}
+	}
+
 	Data.clear();
 }
 
@@ -824,17 +848,22 @@ bool MeasurementGrid::IsInTriangleMode()
 
 void MeasurementGrid::InternalSetSelectedCell(glm::vec3 NewSelectedCell)
 {
-	SelectedCell = NewSelectedCell;
-	for (size_t i = 0; i < Data.size(); i++)
+	// Without a selected cell there is nothing to reset.
+	if (SelectedCell != glm::vec3(-1.0))
 	{
-		for (size_t j = 0; j < Data[i].size(); j++)
+		for (size_t i = 0; i < Data.size(); i++)
 		{
-			for (size_t k = 0; k < Data[i][j].size(); k++)
+			for (size_t j = 0; j < Data[i].size(); j++)
 			{
-				Data[i][j][k].bSelected = false;
+				for (size_t k = 0; k < Data[i][j].size(); k++)
+				{
+					Data[i][j][k].bSelected = false;
+				}
 			}
 		}
 	}
+
+	SelectedCell = NewSelectedCell;
 
 	if (NewSelectedCell.x >= 0 && NewSelectedCell.y >= 0 && NewSelectedCell.z >= 0 &&
 		NewSelectedCell.x < Data.size() && NewSelectedCell.y < Data.size() && NewSelectedCell.z < Data.size())

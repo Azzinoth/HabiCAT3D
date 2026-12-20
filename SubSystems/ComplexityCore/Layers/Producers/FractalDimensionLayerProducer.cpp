@@ -281,7 +281,7 @@ double FractalDimensionLayerProducer::RunOnAllInternalNodesWithData(GridNode* Ou
 		int GridZ = static_cast<int>(DivisionFactors[i]);
 
 		int Count = 0;
-		std::vector<std::vector<std::vector<bool>>> Grid(GridX, std::vector<std::vector<bool>>(GridY, std::vector<bool>(GridZ, false)));
+		std::vector<bool> Grid(GridX * GridY * GridZ, false);
 
 		size_t ElementCount = CurrentType == DATA_SOURCE_TYPE::MESH ? OuterNode->TrianglesInCell.size() : OuterNode->PointsInCell.size();
 		// Iterate through all geometry elements (triangles or points).
@@ -316,9 +316,10 @@ double FractalDimensionLayerProducer::RunOnAllInternalNodesWithData(GridNode* Ou
 				if (Z >= GridZ)
 					Z = GridZ - 1;
 
-				if (!Grid[X][Y][Z])
+				const int BoxIndex = (X * GridY + Y) * GridZ + Z;
+				if (!Grid[BoxIndex])
 				{
-					Grid[X][Y][Z] = true;
+					Grid[BoxIndex] = true;
 					Count++;
 
 					if (FunctionWithAdditionalCode != nullptr)
@@ -332,7 +333,7 @@ double FractalDimensionLayerProducer::RunOnAllInternalNodesWithData(GridNode* Ou
 				continue;
 			}
 
-			std::vector<glm::dvec3> CurrentTriangle = CurrentMeshAnalysisData->Triangles[OuterNode->TrianglesInCell[j]];
+			std::vector<glm::dvec3>& CurrentTriangle = CurrentMeshAnalysisData->Triangles[OuterNode->TrianglesInCell[j]];
 
 			FEAABB TriangleBBox = FEAABB(CurrentTriangle);
 			int MinGridX = static_cast<int>((TriangleBBox.GetMin()[0] - OuterNode->AABB.GetMin()[0]) / BoxSize);
@@ -350,7 +351,8 @@ double FractalDimensionLayerProducer::RunOnAllInternalNodesWithData(GridNode* Ou
 					{
 						if (X >= 0 && X < GridX && Y >= 0 && Y < GridY && Z >= 0 && Z < GridZ)
 						{
-							if (!Grid[X][Y][Z])
+							const int BoxIndex = (X * GridY + Y) * GridZ + Z;
+							if (!Grid[BoxIndex])
 							{
 								glm::vec3 BoxMin(X * BoxSize + OuterNode->AABB.GetMin()[0], Y * BoxSize + OuterNode->AABB.GetMin()[1], Z * BoxSize + OuterNode->AABB.GetMin()[2]);
 								glm::vec3 BoxMax((X + 1) * BoxSize + OuterNode->AABB.GetMin()[0], (Y + 1) * BoxSize + OuterNode->AABB.GetMin()[1], (Z + 1) * BoxSize + OuterNode->AABB.GetMin()[2]);
@@ -358,7 +360,7 @@ double FractalDimensionLayerProducer::RunOnAllInternalNodesWithData(GridNode* Ou
 
 								if (GEOMETRY.IsAABBIntersectTriangle(Box, CurrentTriangle))
 								{
-									Grid[X][Y][Z] = true;
+									Grid[BoxIndex] = true;
 									Count++;
 
 									if (FunctionWithAdditionalCode != nullptr)

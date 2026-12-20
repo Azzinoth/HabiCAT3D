@@ -26,10 +26,13 @@ void VectorDispersionLayerProducer::WorkOnNode(GridNode* CurrentNode)
 	std::vector<double> NormalX;
 	std::vector<double> NormalY;
 	std::vector<double> NormalZ;
+	NormalX.reserve(CurrentNode->TrianglesInCell.size() * 3);
+	NormalY.reserve(CurrentNode->TrianglesInCell.size() * 3);
+	NormalZ.reserve(CurrentNode->TrianglesInCell.size() * 3);
 
 	for (size_t p = 0; p < CurrentNode->TrianglesInCell.size(); p++)
 	{
-		std::vector<glm::vec3> CurrentTriangleNormals = CurrentMeshAnalysisData->TrianglesNormals[CurrentNode->TrianglesInCell[p]];
+		const std::vector<glm::vec3>& CurrentTriangleNormals = CurrentMeshAnalysisData->TrianglesNormals[CurrentNode->TrianglesInCell[p]];
 
 		for (size_t l = 0; l < CurrentTriangleNormals.size(); l++)
 		{

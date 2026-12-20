@@ -300,6 +300,7 @@ target_link_libraries(HabiCAT3D
 		FocalEngine
 		FESceneGraphUI
 		FocalEngine::GTest
+		winmm
 )
 
 if(HABICAT_MCP_SUPPORT)
