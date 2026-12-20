@@ -191,6 +191,9 @@ void LayerRasterizationManager::GridRasterizationThread(void* InputData, void* O
 
 				for (size_t j = SecondAxisStartIndex; j < SecondAxisEndIndex; j++)
 				{
+					if (!Grid[i][j].AABB.AABBIntersect(TriangleAABB))
+						continue;
+
 					if (GEOMETRY.IsAABBIntersectTriangle(Grid[i][j].AABB, CurrentMeshAnalysisData->Triangles[l]))
 					{
 						if (LAYER_RASTERIZATION_MANAGER.Mode == GridRasterizationMode::Mean ||
@@ -247,6 +250,9 @@ void LayerRasterizationManager::GridRasterizationThread(void* InputData, void* O
 
 				for (size_t j = SecondAxisStartIndex; j < SecondAxisEndIndex; j++)
 				{
+					if (!Grid[i][j].AABB.AABBIntersect(TriangleAABB))
+						continue;
+
 					if (GEOMETRY.IsAABBIntersectTriangle(Grid[i][j].AABB, CurrentMeshAnalysisData->Triangles[l]))
 					{
 						if (LAYER_RASTERIZATION_MANAGER.Mode == GridRasterizationMode::Mean ||
@@ -303,6 +309,9 @@ void LayerRasterizationManager::GridRasterizationThread(void* InputData, void* O
 
 				for (size_t j = SecondAxisStartIndex; j < SecondAxisEndIndex; j++)
 				{
+					if (!Grid[i][j].AABB.AABBIntersect(TriangleAABB))
+						continue;
+
 					if (GEOMETRY.IsAABBIntersectTriangle(Grid[i][j].AABB, CurrentMeshAnalysisData->Triangles[l]))
 					{
 						if (LAYER_RASTERIZATION_MANAGER.Mode == GridRasterizationMode::Mean ||

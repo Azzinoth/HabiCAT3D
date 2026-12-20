@@ -151,6 +151,33 @@ void MeasurementGrid::Init(FEAABB AABB, const float ResolutionInM)
 	}
 }
 
+// Cells with the same index along an axis have the same bounds along that axis.
+struct CellsBoundsAlongAxes
+{
+	std::vector<float> MinX, MaxX, MinY, MaxY, MinZ, MaxZ;
+
+	CellsBoundsAlongAxes(std::vector<std::vector<std::vector<GridNode>>>& Data)
+	{
+		for (size_t i = 0; i < Data.size(); i++)
+		{
+			MinX.push_back(Data[i][0][0].AABB.GetMin().x);
+			MaxX.push_back(Data[i][0][0].AABB.GetMax().x);
+		}
+
+		for (size_t j = 0; j < Data[0].size(); j++)
+		{
+			MinY.push_back(Data[0][j][0].AABB.GetMin().y);
+			MaxY.push_back(Data[0][j][0].AABB.GetMax().y);
+		}
+
+		for (size_t k = 0; k < Data[0][0].size(); k++)
+		{
+			MinZ.push_back(Data[0][0][k].AABB.GetMin().z);
+			MaxZ.push_back(Data[0][0][k].AABB.GetMax().z);
+		}
+	}
+};
+
 void MeasurementGrid::FillGridWithTrianglesDataThread(void* InputData, void* OutputData)
 {
 	AnalysisObject* ActiveObject = ANALYSIS_OBJECT_MANAGER.GetActiveAnalysisObject();
@@ -167,7 +194,9 @@ void MeasurementGrid::FillGridWithTrianglesDataThread(void* InputData, void* Out
 	const float CellSize = Data[0][0][0].AABB.GetLongestAxisLength();
 	const glm::vec3 GridMin = Data[0][0][0].AABB.GetMin();
 	const glm::vec3 GridMax = Data.back().back().back().AABB.GetMax();
+	const CellsBoundsAlongAxes CellsBounds(Data);
 
+	Output->reserve(static_cast<size_t>(Input->LastIndexInArray - Input->FirstIndexInArray + 1));
 	for (int l = Input->FirstIndexInArray; l <= Input->LastIndexInArray; l++)
 	{
 		FEAABB TriangleAABB = FEAABB(CurrentMeshAnalysisData->Triangles[l]);
@@ -213,26 +242,23 @@ void MeasurementGrid::FillGridWithTrianglesDataThread(void* InputData, void* Out
 		if (ZEnd > Data[0][0].size())
 			ZEnd = static_cast<int>(Data[0][0].size());
 
-		// Cells with the same index along an axis have the same bounds along that axis.
 		for (size_t i = XBegin; i < XEnd; i++)
 		{
-			if (Data[i][0][0].AABB.GetMax().x < TriangleMin.x || Data[i][0][0].AABB.GetMin().x > TriangleMax.x)
+			if (CellsBounds.MaxX[i] < TriangleMin.x || CellsBounds.MinX[i] > TriangleMax.x)
 				continue;
 
 			for (size_t j = YBegin; j < YEnd; j++)
 			{
-				if (Data[0][j][0].AABB.GetMax().y < TriangleMin.y || Data[0][j][0].AABB.GetMin().y > TriangleMax.y)
+				if (CellsBounds.MaxY[j] < TriangleMin.y || CellsBounds.MinY[j] > TriangleMax.y)
 					continue;
 
 				for (size_t k = ZBegin; k < ZEnd; k++)
 				{
-					if (Data[i][j][k].AABB.AABBIntersect(TriangleAABB))
-					{
-						if (GEOMETRY.IsAABBIntersectTriangle(Data[i][j][k].AABB, CurrentMeshAnalysisData->Triangles[l]))
-						{
-							Output->push_back(GridUpdateTask(static_cast<int>(i), static_cast<int>(j), static_cast<int>(k), l));
-						}
-					}
+					if (CellsBounds.MaxZ[k] < TriangleMin.z || CellsBounds.MinZ[k] > TriangleMax.z)
+						continue;
+
+					if (GEOMETRY.IsAABBIntersectTriangle(Data[i][j][k].AABB, CurrentMeshAnalysisData->Triangles[l]))
+						Output->push_back(GridUpdateTask(static_cast<int>(i), static_cast<int>(j), static_cast<int>(k), l));
 				}
 			}
 		}
@@ -432,7 +458,9 @@ void MeasurementGrid::FillGridWithPointsDataThread(void* InputData, void* Output
 	const float CellSize = Data[0][0][0].AABB.GetLongestAxisLength();
 	const glm::vec3 GridMin = Data[0][0][0].AABB.GetMin();
 	const glm::vec3 GridMax = Data.back().back().back().AABB.GetMax();
+	const CellsBoundsAlongAxes CellsBounds(Data);
 
+	Output->reserve(static_cast<size_t>(Input->LastIndexInArray - Input->FirstIndexInArray + 1));
 	for (int l = Input->FirstIndexInArray; l <= Input->LastIndexInArray; l++)
 	{
 		glm::vec3 CurrentPoint = glm::vec3(CurrentPointCloudAnalysisData->RawPointCloudData[l].X, CurrentPointCloudAnalysisData->RawPointCloudData[l].Y, CurrentPointCloudAnalysisData->RawPointCloudData[l].Z);
@@ -470,20 +498,19 @@ void MeasurementGrid::FillGridWithPointsDataThread(void* InputData, void* Output
 		if (ZEnd > Data[0][0].size())
 			ZEnd = static_cast<int>(Data[0][0].size());
 
-		// Cells with the same index along an axis have the same bounds along that axis.
 		for (size_t i = XBegin; i < XEnd; i++)
 		{
-			if (CurrentPoint.x < Data[i][0][0].AABB.GetMin().x || CurrentPoint.x > Data[i][0][0].AABB.GetMax().x)
+			if (CurrentPoint.x < CellsBounds.MinX[i] || CurrentPoint.x > CellsBounds.MaxX[i])
 				continue;
 
 			for (size_t j = YBegin; j < YEnd; j++)
 			{
-				if (CurrentPoint.y < Data[0][j][0].AABB.GetMin().y || CurrentPoint.y > Data[0][j][0].AABB.GetMax().y)
+				if (CurrentPoint.y < CellsBounds.MinY[j] || CurrentPoint.y > CellsBounds.MaxY[j])
 					continue;
 
 				for (size_t k = ZBegin; k < ZEnd; k++)
 				{
-					if (Data[i][j][k].AABB.ContainsPoint(CurrentPoint))
+					if (CurrentPoint.z >= CellsBounds.MinZ[k] && CurrentPoint.z <= CellsBounds.MaxZ[k])
 						Output->push_back(GridUpdateTask(static_cast<int>(i), static_cast<int>(j), static_cast<int>(k), l));
 				}
 			}
@@ -737,11 +764,13 @@ void MeasurementGrid::FillPerTriangleMeasurementData()
 		{
 			for (size_t k = 0; k < Data[i][j].size(); k++)
 			{
-				for (size_t l = 0; l < Data[i][j][k].TrianglesInCell.size(); l++)
+				const GridNode& CurrentNode = Data[i][j][k];
+				const float CurrentNodeValue = static_cast<float>(CurrentNode.UserData);
+				for (size_t l = 0; l < CurrentNode.TrianglesInCell.size(); l++)
 				{
-					const int PointIndex = Data[i][j][k].TrianglesInCell[l];
+					const int PointIndex = CurrentNode.TrianglesInCell[l];
 					PointDataCount[PointIndex]++;
-					PerTriangleMeasurementData[PointIndex] += static_cast<float>(Data[i][j][k].UserData);
+					PerTriangleMeasurementData[PointIndex] += CurrentNodeValue;
 				}
 			}
 		}
@@ -785,11 +814,13 @@ void MeasurementGrid::FillPerPointMeasurementData()
 		{
 			for (size_t k = 0; k < Data[i][j].size(); k++)
 			{
-				for (size_t l = 0; l < Data[i][j][k].PointsInCell.size(); l++)
+				const GridNode& CurrentNode = Data[i][j][k];
+				const float CurrentNodeValue = static_cast<float>(CurrentNode.UserData);
+				for (size_t l = 0; l < CurrentNode.PointsInCell.size(); l++)
 				{
-					const int PointIndex = Data[i][j][k].PointsInCell[l];
+					const int PointIndex = CurrentNode.PointsInCell[l];
 					PointDataCount[PointIndex]++;
-					PerPointMeasurementData[PointIndex] += static_cast<float>(Data[i][j][k].UserData);
+					PerPointMeasurementData[PointIndex] += CurrentNodeValue;
 				}
 			}
 		}

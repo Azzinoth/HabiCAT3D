@@ -537,7 +537,7 @@ private:
 	uint64_t LastFinishedJitterTime = 0;
 	uint64_t NodesCalculationStartTime = 0;
 
-	float FindStandardDeviation(std::vector<float> DataPoints);
+	float FindStandardDeviation(const std::vector<float>& DataPoints);
 
 	bool bUsingAlternativeMultiThreading = true;
 

@@ -744,7 +744,7 @@ float JitterManager::GetValueThatHaveAtLeastThisPercentOfArea(std::vector<float>
 	return Result;
 }
 
-float JitterManager::FindStandardDeviation(std::vector<float> DataPoints)
+float JitterManager::FindStandardDeviation(const std::vector<float>& DataPoints)
 {
 	float Mean = 0.0f;
 	for (int i = 0; i < DataPoints.size(); i++)
@@ -756,9 +756,8 @@ float JitterManager::FindStandardDeviation(std::vector<float> DataPoints)
 	float Variance = 0.0f;
 	for (int i = 0; i < DataPoints.size(); i++)
 	{
-		DataPoints[i] -= Mean;
-		DataPoints[i] = static_cast<float>(std::pow(DataPoints[i], 2.0));
-		Variance += DataPoints[i];
+		const float Deviation = DataPoints[i] - Mean;
+		Variance += Deviation * Deviation;
 	}
 	Variance /= DataPoints.size();
 
@@ -780,12 +779,13 @@ std::vector<float> JitterManager::ProduceStandardDeviationData()
 	if (PerJitterResult.empty())
 		return Result;
 
+	Result.reserve(CurrentMeshAnalysisData->Triangles.size());
+	std::vector<float> CurrentTriangleResults(JitterToDoCount);
 	for (int i = 0; i < CurrentMeshAnalysisData->Triangles.size(); i++)
 	{
-		std::vector<float> CurrentTriangleResults;
 		for (int j = 0; j < JitterToDoCount; j++)
 		{
-			CurrentTriangleResults.push_back(PerJitterResult[j][i]);
+			CurrentTriangleResults[j] = PerJitterResult[j][i];
 		}
 
 		Result.push_back(FindStandardDeviation(CurrentTriangleResults));

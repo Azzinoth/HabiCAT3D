@@ -80,8 +80,8 @@ glm::vec3 StructuralRoughnessLayerProducer::GetNormalOfBestFitPlane(const std::v
 		CenteredPointsMatrix.set(i, 2, CGALPoints[i].z() - Centroid.z());
 	}
 
-	// Perform SVD, computing thin U and V, for non thin computations we will not have enough memory.
-	Eigen::BDCSVD<Eigen::MatrixXd> SVDDecomposition(CenteredPointsMatrix, Eigen::ComputeThinU | Eigen::ComputeThinV);
+	// Perform SVD, computing only thin V, U is not used.
+	Eigen::BDCSVD<Eigen::MatrixXd> SVDDecomposition(CenteredPointsMatrix, Eigen::ComputeThinV);
 
 	Eigen::VectorXd SingularValues = SVDDecomposition.singularValues();
 	Eigen::MatrixXd RightSingularVectors = SVDDecomposition.matrixV();
