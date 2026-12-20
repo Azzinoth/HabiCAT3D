@@ -163,8 +163,10 @@ void DataLayer::ComputeStatistics()
 			SortedData.insert(SortedData.end(), InterpolationData->RawData[i].begin(), InterpolationData->RawData[i].end());
 	}
 	
-	std::sort(SortedData.begin(), SortedData.end());
+	// Only two values of the sorted order are needed, so the data is not sorted completely.
 	int MaxVisibleIndex = static_cast<int>(SortedData.size() * 0.85);
+	std::nth_element(SortedData.begin(), SortedData.begin() + SortedData.size() / 2, SortedData.end());
+	std::nth_element(SortedData.begin() + SortedData.size() / 2, SortedData.begin() + MaxVisibleIndex, SortedData.end());
 
 	MinVisible = Min;
 	MaxVisible = SortedData[MaxVisibleIndex];
@@ -193,44 +195,6 @@ void DataLayer::ComputeStatistics()
 
 			InterpolationData->LayerMinValues.push_back(MinValue);
 			InterpolationData->LayerMaxValues.push_back(MaxValue);
-		}
-	}
-
-	ValueWeightAndIndex.clear();
-
-	switch (CurrentObject->GetType())
-	{
-		case DATA_SOURCE_TYPE::MESH:
-		{
-			MeshAnalysisData* CurrentMeshAnalysisData = CurrentObject->GetMeshAnalysisData();
-			if (CurrentMeshAnalysisData == nullptr)
-				return;
-
-			if (InterpolationData != nullptr)
-				return;
-
-			for (int i = 0; i < CurrentMeshAnalysisData->Triangles.size(); i++)
-				ValueWeightAndIndex.push_back(std::make_tuple(ElementsToData[i], CurrentMeshAnalysisData->TrianglesArea[i], i));
-
-			// sort() function will sort by 1st element of tuple.
-			std::sort(ValueWeightAndIndex.begin(), ValueWeightAndIndex.end());
-
-			break;
-		}
-
-		case DATA_SOURCE_TYPE::POINT_CLOUD:
-		{
-			PointCloudAnalysisData* CurrentPointCloudAnalysisData = CurrentObject->GetPointCloudAnalysisData();
-			if (CurrentPointCloudAnalysisData == nullptr)
-				return;
-
-			for (int i = 0; i < CurrentPointCloudAnalysisData->RawPointCloudData.size(); i++)
-				ValueWeightAndIndex.push_back(std::make_tuple(ElementsToData[i], 1.0f, i));
-			
-			// sort() function will sort by 1st element of tuple.
-			std::sort(ValueWeightAndIndex.begin(), ValueWeightAndIndex.end());
-
-			break;
 		}
 	}
 }
@@ -345,7 +309,7 @@ void DataLayer::FillRawData()
 			for (size_t i = 0; i < CurrentMeshAnalysisData->Vertices.size() / 3; i++)
 				CompactedRawData[i] = RawData[i * 3];
 			
-			RawData = CompactedRawData;
+			RawData = std::move(CompactedRawData);
 			break;
 		}
 		case DATA_SOURCE_TYPE::POINT_CLOUD:

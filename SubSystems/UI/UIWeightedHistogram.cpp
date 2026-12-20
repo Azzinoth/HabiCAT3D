@@ -102,21 +102,30 @@ std::vector<FEGraphDataPoint> FEWeightedHistogram::ConvertToDataPoints(const std
 		Result[i].XValue = BinLowerBounds[i];
 	}
 
+	// Each value is put into its bin in one pass, the bin is guessed from the value and then corrected with the bounds.
+	std::vector<double> BinWeights(BinsCount, 0.0);
+	const double ValueToBinIndex = MaxValue > MinValue ? static_cast<double>(BinsCount) / (MaxValue - MinValue) : 0.0;
+	for (size_t j = 0; j < Values.size(); j++)
+	{
+		const double CurrentValue = Values[j];
+		if (BinsCount == 0 || !(CurrentValue >= BinLowerBounds[0]) || !(CurrentValue <= BinUpperBounds[BinsCount - 1]))
+			continue;
+
+		size_t BinIndex = static_cast<size_t>(std::clamp((CurrentValue - MinValue) * ValueToBinIndex, 0.0, static_cast<double>(BinsCount - 1)));
+		while (BinIndex > 0 && CurrentValue < BinLowerBounds[BinIndex])
+			BinIndex--;
+
+		while (BinIndex < BinsCount - 1 && CurrentValue >= BinUpperBounds[BinIndex])
+			BinIndex++;
+
+		BinWeights[BinIndex] += Weights[j];
+	}
+
 	for (size_t i = 0; i < BinsCount; i++)
 	{
-		double CurrentBinWeight = 0.0;
-		for (int j = 0; j < Values.size(); j++)
-		{
-			const double CurrentValue = Values[j];
-			if (CurrentValue >= BinLowerBounds[i] && (i == BinsCount - 1 ? CurrentValue <= BinUpperBounds[i] : CurrentValue < BinUpperBounds[i]))
-			{
-				CurrentBinWeight += Weights[j];
-			}
-		}
+		DataPoints.push_back(static_cast<float>(BinWeights[i]));
 
-		DataPoints.push_back(static_cast<float>(CurrentBinWeight));
-
-		Result[i].YValue = CurrentBinWeight;
+		Result[i].YValue = BinWeights[i];
 		Result[i].StackID = 0;
 	}
 

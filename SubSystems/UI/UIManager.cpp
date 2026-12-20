@@ -658,19 +658,37 @@ void UIManager::RenderLayerTabs()
 	ImGui::End();
 }
 
+// Adds values of the layer and their weights (triangle areas for a mesh, 1.0 for a point cloud).
+static bool AddHistogramValuesAndWeights(DataLayer* FromLayer, std::vector<double>& Values, std::vector<double>& Weights)
+{
+	AnalysisObject* ParentObject = FromLayer->GetMainParentObject();
+	if (ParentObject == nullptr || FromLayer->GetInterpolationData() != nullptr || FromLayer->ElementsToData.empty())
+		return false;
+
+	MeshAnalysisData* ParentMeshAnalysisData = ParentObject->GetMeshAnalysisData();
+	if (ParentObject->GetType() == DATA_SOURCE_TYPE::MESH && (ParentMeshAnalysisData == nullptr || ParentMeshAnalysisData->TrianglesArea.size() != FromLayer->ElementsToData.size()))
+		return false;
+
+	Values.insert(Values.end(), FromLayer->ElementsToData.begin(), FromLayer->ElementsToData.end());
+	if (ParentObject->GetType() == DATA_SOURCE_TYPE::MESH)
+	{
+		Weights.insert(Weights.end(), ParentMeshAnalysisData->TrianglesArea.begin(), ParentMeshAnalysisData->TrianglesArea.end());
+	}
+	else
+	{
+		Weights.resize(Weights.size() + FromLayer->ElementsToData.size(), 1.0);
+	}
+
+	return true;
+}
+
 void UIManager::UpdateHistogramData(DataLayer* FromLayer, int NewBinCount)
 {
 	std::vector<double> Values;
 	std::vector<double> Weights;
 
-	if (FromLayer->ValueWeightAndIndex.empty())
+	if (!AddHistogramValuesAndWeights(FromLayer, Values, Weights))
 		return;
-
-	for (const auto& Tuple : FromLayer->ValueWeightAndIndex)
-	{
-		Values.push_back(std::get<0>(Tuple));
-		Weights.push_back(std::get<1>(Tuple));
-	}
 
 	Histogram.FillDataBins(Values, Weights, NewBinCount);
 }
@@ -680,20 +698,8 @@ void UIManager::UpdateHistogramData(DataLayer* FirstLayer, DataLayer* SecondLaye
 	std::vector<double> Values;
 	std::vector<double> Weights;
 
-	if (FirstLayer->ValueWeightAndIndex.empty() || SecondLayer->ValueWeightAndIndex.empty())
+	if (!AddHistogramValuesAndWeights(FirstLayer, Values, Weights) || !AddHistogramValuesAndWeights(SecondLayer, Values, Weights))
 		return;
-
-	for (const auto& Tuple : FirstLayer->ValueWeightAndIndex)
-	{
-		Values.push_back(std::get<0>(Tuple));
-		Weights.push_back(std::get<1>(Tuple));
-	}
-
-	for (const auto& Tuple : SecondLayer->ValueWeightAndIndex)
-	{
-		Values.push_back(std::get<0>(Tuple));
-		Weights.push_back(std::get<1>(Tuple));
-	}
 
 	Histogram.FillDataBins(Values, Weights, NewBinCount);
 }

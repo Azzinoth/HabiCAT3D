@@ -69,7 +69,7 @@ public:
 	std::vector<std::vector<glm::dvec3>> Triangles;
 	std::vector<double> TrianglesArea;
 
-	std::vector<std::vector<glm::vec3>> TrianglesNormals;
+	std::vector<std::array<glm::vec3, 3>> TrianglesNormals;
 	std::vector<glm::dvec3> TrianglesCentroids;
 
 	glm::vec3 GetAverageNormal();

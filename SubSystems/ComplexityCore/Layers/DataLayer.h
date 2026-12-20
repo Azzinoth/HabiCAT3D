@@ -151,7 +151,6 @@ public:
 	std::vector<float> RawData;
 	// This vector contains the data for each triangle/point.
 	std::vector<float> ElementsToData;
-	std::vector<std::tuple<double, double, int>> ValueWeightAndIndex = std::vector<std::tuple<double, double, int>>();
 
 	LAYER_TYPE GetType();
 	void SetType(LAYER_TYPE NewValue);

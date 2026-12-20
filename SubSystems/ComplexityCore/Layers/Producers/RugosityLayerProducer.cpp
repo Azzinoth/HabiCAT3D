@@ -389,7 +389,7 @@ void RugosityLayerProducer::CalculateOneNodeRugosity(GridNode* CurrentNode)
 	for (size_t l = 0; l < CurrentNode->TrianglesInCell.size(); l++)
 	{
 		const std::vector<glm::dvec3>& CurrentTriangle = CurrentMeshAnalysisData->Triangles[CurrentNode->TrianglesInCell[l]];
-		const std::vector<glm::vec3>& CurrentTriangleNormals = CurrentMeshAnalysisData->TrianglesNormals[CurrentNode->TrianglesInCell[l]];
+		const std::array<glm::vec3, 3>& CurrentTriangleNormals = CurrentMeshAnalysisData->TrianglesNormals[CurrentNode->TrianglesInCell[l]];
 
 		if (RUGOSITY_LAYER_PRODUCER.bWeightedNormals)
 		{

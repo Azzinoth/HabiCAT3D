@@ -36,17 +36,16 @@ AnalysisObjectManager::~AnalysisObjectManager() {}
 MeshAnalysisData* AnalysisObjectManager::ExtractAdditionalGeometryData(std::vector<double>& Vertices, std::vector<float>& Colors, std::vector<float>& UVs, std::vector<float>& Tangents, std::vector<int>& Indices, std::vector<float>& Normals)
 {
 	MeshAnalysisData* Result = new MeshAnalysisData();
-	Result->Vertices = Vertices;
-	Result->Colors = Colors;
-	Result->UVs = UVs;
-	Result->Tangents = Tangents;
-	Result->Indices = Indices;
-	Result->Normals = Normals;
+	const size_t TriangleCount = Indices.size() / 3;
+	Result->Triangles.reserve(TriangleCount);
+	Result->TrianglesArea.reserve(TriangleCount);
+	Result->TrianglesCentroids.reserve(TriangleCount);
+	if (!Normals.empty())
+		Result->TrianglesNormals.reserve(TriangleCount);
 
 	std::vector<glm::dvec3> Triangle;
 	Triangle.resize(3);
-	std::vector<glm::vec3> TriangleNormal;
-	TriangleNormal.resize(3);
+	std::array<glm::vec3, 3> TriangleNormal;
 
 	for (size_t i = 0; i < Indices.size(); i += 3)
 	{
@@ -82,6 +81,13 @@ MeshAnalysisData* AnalysisObjectManager::ExtractAdditionalGeometryData(std::vect
 	Result->UpdateAverageNormal();
 
 	Result->AABB = FEAABB(Vertices.data(), static_cast<int>(Vertices.size()));
+
+	Result->Vertices = std::move(Vertices);
+	Result->Colors = std::move(Colors);
+	Result->UVs = std::move(UVs);
+	Result->Tangents = std::move(Tangents);
+	Result->Indices = std::move(Indices);
+	Result->Normals = std::move(Normals);
 	return Result;
 }
 
@@ -138,12 +144,13 @@ AnalysisObject* AnalysisObjectManager::ImportOBJ(const char* FilePath, bool bFor
 
 	if (FirstObject != nullptr)
 	{
+		FirstObject->ClearRawData();
 		if (!APPLICATION.HasConsoleWindow())
 		{
 			LoadedMesh = RESOURCE_MANAGER.RawDataToMesh(FirstObject->FVerC.data(), int(FirstObject->FVerC.size()),
-														FirstObject->FTexC.data(), int(FirstObject->FTexC.size()),
+														nullptr, 0,
 														FirstObject->FNorC.data(), int(FirstObject->FNorC.size()),
-														FirstObject->FTanC.data(), int(FirstObject->FTanC.size()),
+														nullptr, 0,
 														FirstObject->FInd.data(), int(FirstObject->FInd.size()),
 														FirstObject->FColorsC.data(), int(FirstObject->FColorsC.size()),
 														FirstObject->MaterialIDs.data(), int(FirstObject->MaterialIDs.size()), int(FirstObject->MaterialRecords.size()), "");
@@ -156,6 +163,7 @@ AnalysisObject* AnalysisObjectManager::ImportOBJ(const char* FilePath, bool bFor
 		Result->AnalysisData = ExtractAdditionalGeometryData(FirstObject->DVerC, FirstObject->FColorsC, FirstObject->FTexC, FirstObject->FTanC, FirstObject->FInd, FirstObject->FNorC);
 		
 		Result->AppliedShift = OBJLoader.GetLastAppliedShift();
+		OBJLoader.ClearLoadedObjects();
 	}
 	
 	return Result;
