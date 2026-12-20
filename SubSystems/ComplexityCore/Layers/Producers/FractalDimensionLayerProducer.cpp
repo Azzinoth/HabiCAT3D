@@ -41,6 +41,14 @@ std::vector<double> GenerateBoxSizes(double MinSize, double MaxSize, double Fact
 	return Sizes;
 }
 
+// Same check as FEAABB::ContainsPoint.
+static bool IsPointInBox(const glm::vec3& Point, const glm::vec3& BoxMin, const glm::vec3& BoxMax)
+{
+	return (Point.x >= BoxMin.x && Point.x <= BoxMax.x) &&
+		   (Point.y >= BoxMin.y && Point.y <= BoxMax.y) &&
+		   (Point.z >= BoxMin.z && Point.z <= BoxMax.z);
+}
+
 void FractalDimensionLayerProducer::WorkOnNode(GridNode* CurrentNode)
 {
 	double FractalDimension = FRACTAL_DIMENSION_LAYER_PRODUCER.RunOnAllInternalNodesWithData(CurrentNode);
@@ -343,32 +351,57 @@ double FractalDimensionLayerProducer::RunOnAllInternalNodesWithData(GridNode* Ou
 			int MaxGridY = static_cast<int>((TriangleBBox.GetMax()[1] - OuterNode->AABB.GetMin()[1]) / BoxSize);
 			int MaxGridZ = static_cast<int>((TriangleBBox.GetMax()[2] - OuterNode->AABB.GetMin()[2]) / BoxSize);
 
+			// Boxes outside of the node are not counted.
+			MinGridX = std::max(MinGridX, 0);
+			MinGridY = std::max(MinGridY, 0);
+			MinGridZ = std::max(MinGridZ, 0);
+			MaxGridX = std::min(MaxGridX, GridX - 1);
+			MaxGridY = std::min(MaxGridY, GridY - 1);
+			MaxGridZ = std::min(MaxGridZ, GridZ - 1);
+
+			// Box that is away from the plane of triangle can not intersect it, so full test is skipped for such box.
+			// Very thin triangles have unreliable normal and are always tested in full.
+			const glm::dvec3 FirstEdge = CurrentTriangle[1] - CurrentTriangle[0];
+			const glm::dvec3 SecondEdge = CurrentTriangle[2] - CurrentTriangle[0];
+			const glm::dvec3 TriangleNormal = glm::cross(FirstEdge, SecondEdge);
+			const bool bCanSkipBoxesAwayFromPlane = glm::dot(TriangleNormal, TriangleNormal) > 1e-8 * glm::dot(FirstEdge, FirstEdge) * glm::dot(SecondEdge, SecondEdge);
+			const glm::vec3 VerticesInFloat[3] = { glm::vec3(CurrentTriangle[0]), glm::vec3(CurrentTriangle[1]), glm::vec3(CurrentTriangle[2]) };
+
 			for (int X = MinGridX; X <= MaxGridX; ++X)
 			{
 				for (int Y = MinGridY; Y <= MaxGridY; ++Y)
 				{
 					for (int Z = MinGridZ; Z <= MaxGridZ; ++Z)
 					{
-						if (X >= 0 && X < GridX && Y >= 0 && Y < GridY && Z >= 0 && Z < GridZ)
+						const int BoxIndex = (X * GridY + Y) * GridZ + Z;
+						if (!Grid[BoxIndex])
 						{
-							const int BoxIndex = (X * GridY + Y) * GridZ + Z;
-							if (!Grid[BoxIndex])
+							glm::vec3 BoxMin(X * BoxSize + OuterNode->AABB.GetMin()[0], Y * BoxSize + OuterNode->AABB.GetMin()[1], Z * BoxSize + OuterNode->AABB.GetMin()[2]);
+							glm::vec3 BoxMax((X + 1) * BoxSize + OuterNode->AABB.GetMin()[0], (Y + 1) * BoxSize + OuterNode->AABB.GetMin()[1], (Z + 1) * BoxSize + OuterNode->AABB.GetMin()[2]);
+							if (bCanSkipBoxesAwayFromPlane)
 							{
-								glm::vec3 BoxMin(X * BoxSize + OuterNode->AABB.GetMin()[0], Y * BoxSize + OuterNode->AABB.GetMin()[1], Z * BoxSize + OuterNode->AABB.GetMin()[2]);
-								glm::vec3 BoxMax((X + 1) * BoxSize + OuterNode->AABB.GetMin()[0], (Y + 1) * BoxSize + OuterNode->AABB.GetMin()[1], (Z + 1) * BoxSize + OuterNode->AABB.GetMin()[2]);
-								FEAABB Box(BoxMin, BoxMax);
+								const glm::dvec3 BoxCenter = (glm::dvec3(BoxMin) + glm::dvec3(BoxMax)) * 0.5;
+								const glm::dvec3 BoxHalfSize = (glm::dvec3(BoxMax) - glm::dvec3(BoxMin)) * 0.5;
+								const double CenterDistanceToPlane = std::abs(glm::dot(TriangleNormal, BoxCenter - CurrentTriangle[0]));
+								const double BoxExtentAlongNormal = glm::dot(glm::abs(TriangleNormal), BoxHalfSize);
+								// Box with a vertex inside is not skipped, full test checks vertices in float precision, the same way as here.
+								if (CenterDistanceToPlane > BoxExtentAlongNormal * 1.001 &&
+									!IsPointInBox(VerticesInFloat[0], BoxMin, BoxMax) && !IsPointInBox(VerticesInFloat[1], BoxMin, BoxMax) && !IsPointInBox(VerticesInFloat[2], BoxMin, BoxMax))
+									continue;
+							}
 
-								if (GEOMETRY.IsAABBIntersectTriangle(Box, CurrentTriangle))
+							FEAABB Box(BoxMin, BoxMax);
+
+							if (GEOMETRY.IsAABBIntersectTriangle(Box, CurrentTriangle))
+							{
+								Grid[BoxIndex] = true;
+								Count++;
+
+								if (FunctionWithAdditionalCode != nullptr)
 								{
-									Grid[BoxIndex] = true;
-									Count++;
-
-									if (FunctionWithAdditionalCode != nullptr)
-									{
-										// If the user has provided a function to run on each box, we run it here.
-										// This is useful for debugging purposes.
-										FunctionWithAdditionalCode(static_cast<int>(i), Box);
-									}
+									// If the user has provided a function to run on each box, we run it here.
+									// This is useful for debugging purposes.
+									FunctionWithAdditionalCode(static_cast<int>(i), Box);
 								}
 							}
 						}
