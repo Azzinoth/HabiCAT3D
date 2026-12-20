@@ -1008,9 +1008,11 @@ Point_2 LayerRasterizationManager::ProjectPointOntoPlane(const Point_3& Point, c
 	// Project the point onto the plane
 	Point_3 ProjectedPoint = Plane.projection(Point);
 
-	// Construct an orthonormal basis for the plane
+	// Construct an orthonormal basis for the plane, base vectors of CGAL plane are perpendicular but not of unit length.
 	Vector_3 Base1 = Plane.base1();
 	Vector_3 Base2 = Plane.base2();
+	Base1 = Base1 / std::sqrt(Base1.squared_length());
+	Base2 = Base2 / std::sqrt(Base2.squared_length());
 
 	// Express the projected point in the local coordinate system of the plane
 	Vector_3 DifferenceVector = ProjectedPoint - Plane.point();

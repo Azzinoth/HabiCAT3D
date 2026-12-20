@@ -97,9 +97,11 @@ Point_2 RugosityLayerProducer::ProjectPointOntoPlane(const Point_3& Point, const
 	// Project the point onto the plane
 	Point_3 ProjectedPoint = Plane.projection(Point);
 
-	// Construct an orthonormal basis for the plane
+	// Construct an orthonormal basis for the plane, base vectors of CGAL plane are perpendicular but not of unit length.
 	Vector_3 Base1 = Plane.base1();
 	Vector_3 Base2 = Plane.base2();
+	Base1 = Base1 / std::sqrt(Base1.squared_length());
+	Base2 = Base2 / std::sqrt(Base2.squared_length());
 
 	// Express the projected point in the local coordinate system of the plane
 	Vector_3 DifferenceVector = ProjectedPoint - Plane.point();
@@ -151,8 +153,8 @@ void RugosityLayerProducer::CalculateOneNodeRugosity(GridNode* CurrentNode)
 		Vector_3 plane_normal(PlaneNormal.x, PlaneNormal.y, PlaneNormal.z);
 		Plane_3 plane(point_on_plane, plane_normal);
 
-		glm::dvec3 base1 = glm::dvec3(plane.base1().x(), plane.base1().y(), plane.base1().z());
-		glm::dvec3 base2 = glm::dvec3(plane.base2().x(), plane.base2().y(), plane.base2().z());
+		glm::dvec3 base1 = glm::normalize(glm::dvec3(plane.base1().x(), plane.base1().y(), plane.base1().z()));
+		glm::dvec3 base2 = glm::normalize(glm::dvec3(plane.base2().x(), plane.base2().y(), plane.base2().z()));
 #endif
 
 		if (RUGOSITY_LAYER_PRODUCER.bUniqueProjectedArea)
