@@ -87,7 +87,7 @@ void FractalDimensionLayerProducer::CalculateWithJitterAsync(bool bSmootherResul
 	}
 		
 	JITTER_MANAGER.SetFallbackValue(ActiveObject->GetType() == DATA_SOURCE_TYPE::MESH ? 2.0f : 0.0f);
-	JITTER_MANAGER.CalculateWithGridJitterAsync(WorkOnNode, bSmootherResult);
+	JITTER_MANAGER.CalculateWithGridJitterAsync(WorkOnNode, bSmootherResult, bCalculateStandardDeviation);
 }
 
 void FractalDimensionLayerProducer::OnJitterCalculationsEnd(DataLayer* NewLayer)

@@ -192,13 +192,14 @@ void JitterManager::AfterAllCurrentJitterThreadsFinished()
 	}
 }
 
-void JitterManager::CalculateWithGridJitterAsync(std::function<void(GridNode* CurrentNode)> Func, bool bSmootherResult)
+void JitterManager::CalculateWithGridJitterAsync(std::function<void(GridNode* CurrentNode)> Func, bool bSmootherResult, bool bKeepPerJitterResult)
 {
 	if (Func == nullptr)
 		return;
 
 	OnCalculationsStart();
 	CurrentFunc = Func;
+	bShouldKeepPerJitterResult = bKeepPerJitterResult;
 
 	if (TetrahedronJitterOrientationsOptions.find(CurrentJitterVectorSetName) == TetrahedronJitterOrientationsOptions.end())
 		CurrentJitterVectorSetName = "55";
@@ -380,8 +381,11 @@ void JitterManager::MoveResultDataFromGrid(MeasurementGrid* Grid)
 	if (Grid == nullptr || DataToUse.empty())
 		return;
 
-	PerJitterResult.resize(PerJitterResult.size() + 1);
-	PerJitterResult.back().reserve(DataToUse.size());
+	if (bShouldKeepPerJitterResult)
+	{
+		PerJitterResult.resize(PerJitterResult.size() + 1);
+		PerJitterResult.back().reserve(DataToUse.size());
+	}
 
 	if (Result.size() != DataToUse.size())
 		Result.resize(DataToUse.size());
@@ -398,7 +402,8 @@ void JitterManager::MoveResultDataFromGrid(MeasurementGrid* Grid)
 			DataToUse[i] = FallbackValue;
 		
 		// We will save all results. Even if they are not correct.
-		PerJitterResult.back().push_back(DataToUse[i]);
+		if (bShouldKeepPerJitterResult)
+			PerJitterResult.back().push_back(DataToUse[i]);
 
 		// And if user defined function is not nullptr, we will check if we should ignore this value.
 		if (IgnoreValueFunc != nullptr)
@@ -469,7 +474,7 @@ void JitterManager::OnCalculationsEnd()
 		return;
 
 	DataLayer* NewLayer = new DataLayer({ ActiveObject->GetID() });
-	NewLayer->ElementsToData = JITTER_MANAGER.Result;
+	NewLayer->ElementsToData = std::move(JITTER_MANAGER.Result);
 
 	NewLayer->DebugInfo = new DataLayerDebugInfo();
 	NewLayer->DebugInfo->Type = "JitterDataLayerDebugInfo";
@@ -561,6 +566,7 @@ void JitterManager::CalculateOnEntireObject(std::function<void(GridNode* Current
 
 	OnCalculationsStart();
 	CurrentFunc = Func;
+	bShouldKeepPerJitterResult = true;
 
 	JitterToDoCount = 1;
 	PerObjectData[ActiveObject->GetID()].ResolutionInM = -1.0f;

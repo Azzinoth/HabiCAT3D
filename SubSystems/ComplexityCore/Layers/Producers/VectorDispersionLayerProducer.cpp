@@ -77,7 +77,7 @@ void VectorDispersionLayerProducer::CalculateWithJitterAsync(bool bSmootherResul
 	bWaitForJitterResult = true;
 	uint64_t StartTime = TIME.GetTimeStamp(FE_TIME_RESOLUTION_NANOSECONDS);
 
-	JITTER_MANAGER.CalculateWithGridJitterAsync(WorkOnNode, bSmootherResult);
+	JITTER_MANAGER.CalculateWithGridJitterAsync(WorkOnNode, bSmootherResult, bCalculateStandardDeviation);
 }
 
 void VectorDispersionLayerProducer::OnJitterCalculationsEnd(DataLayer* NewLayer)

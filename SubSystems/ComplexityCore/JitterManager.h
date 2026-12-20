@@ -425,7 +425,7 @@ public:
 	static void OnNewAnalysisObjectLoaded(AnalysisObject* NewObject);
 	static void OnAnalysisObjectDeleted(AnalysisObject* DeletedObject);
 
-	void CalculateWithGridJitterAsync(std::function<void(GridNode* CurrentNode)> Func, bool bSmootherResult = false);
+	void CalculateWithGridJitterAsync(std::function<void(GridNode* CurrentNode)> Func, bool bSmootherResult = false, bool bKeepPerJitterResult = false);
 	void CalculateOnEntireObject(std::function<void(GridNode* CurrentNode)> Func);
 	void SetOnCalculationsStartCallback(std::function<void()> Func);
 	void SetOnCalculationsEndCallback(std::function<void(DataLayer*)> Func);
@@ -516,6 +516,7 @@ private:
 
 	std::vector<float> Result;
 	std::vector<std::vector<float>> PerJitterResult;
+	bool bShouldKeepPerJitterResult = true;
 	std::vector<int> CorrectValuesCounters;
 	float FallbackValue = 1.0f;
 	std::function<bool(float Value)> IgnoreValueFunc = nullptr;

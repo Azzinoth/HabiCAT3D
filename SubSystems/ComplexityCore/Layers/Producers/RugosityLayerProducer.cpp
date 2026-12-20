@@ -462,7 +462,7 @@ void RugosityLayerProducer::CalculateWithJitterAsync()
 	uint64_t StartTime = TIME.GetTimeStamp(FE_TIME_RESOLUTION_NANOSECONDS);
 
 	RUGOSITY_LAYER_PRODUCER.bWaitForJitterResult = true;
-	JITTER_MANAGER.CalculateWithGridJitterAsync(CalculateOneNodeRugosity);
+	JITTER_MANAGER.CalculateWithGridJitterAsync(CalculateOneNodeRugosity, false, bCalculateStandardDeviation);
 }
 
 void RugosityLayerProducer::CalculateOnWholeModel()
