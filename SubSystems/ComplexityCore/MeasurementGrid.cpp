@@ -41,18 +41,22 @@ MeasurementGrid::~MeasurementGrid()
 	Data.clear();
 }
 
-void MeasurementGrid::InitializeSegment(size_t BeginIndex, size_t EndIndex, size_t Dimensions, FEAABB GridAABB, float CellSize)
+void MeasurementGrid::InitializeSegment(size_t BeginIndex, size_t EndIndex, glm::ivec3 CellCount, glm::ivec3 FirstCell, FEAABB GridAABB, float CellSize)
 {
 	const glm::vec3 Start = GridAABB.GetMin();
 	for (size_t i = BeginIndex; i < EndIndex; i++)
 	{
-		Data[i].resize(Dimensions);
-		for (size_t j = 0; j < Dimensions; j++)
+		Data[i].resize(CellCount.y);
+		for (size_t j = 0; j < CellCount.y; j++)
 		{
-			Data[i][j].resize(Dimensions);
-			for (size_t k = 0; k < Dimensions; k++)
+			Data[i][j].resize(CellCount.z);
+			for (size_t k = 0; k < CellCount.z; k++)
 			{
-				glm::vec3 CurrentAABBMin = Start + glm::vec3(CellSize * i, CellSize * j, CellSize * k);
+				// Bounds of a cell are calculated from its index in the whole cube, so they do not depend on which cells are created.
+				const size_t IndexInCubeX = i + FirstCell.x;
+				const size_t IndexInCubeY = j + FirstCell.y;
+				const size_t IndexInCubeZ = k + FirstCell.z;
+				glm::vec3 CurrentAABBMin = Start + glm::vec3(CellSize * IndexInCubeX, CellSize * IndexInCubeY, CellSize * IndexInCubeZ);
 				Data[i][j][k].AABB = FEAABB(CurrentAABBMin, CurrentAABBMin + glm::vec3(CellSize));
 			}
 		}
@@ -97,23 +101,43 @@ void MeasurementGrid::Init(FEAABB AABB, const float ResolutionInM)
 		CellSize = GridAABB.GetLongestAxisLength();
 	}
 
-	Data.resize(Dimensions);
+	// Grid is a cube, but only its cells that can touch the object are created, all other cells would stay empty.
+	glm::ivec3 FirstCell = glm::ivec3(0);
+	glm::ivec3 CellCount = glm::ivec3(Dimensions);
+	AnalysisObject* ActiveObject = ANALYSIS_OBJECT_MANAGER.GetActiveAnalysisObject();
+	if (ResolutionInM > 0.0f && ActiveObject != nullptr && ActiveObject->GetAnalysisData() != nullptr)
+	{
+		FEAABB ObjectAABB = ActiveObject->GetAnalysisData()->GetAABB();
+		for (int Axis = 0; Axis < 3; Axis++)
+		{
+			// One more cell on each side, because cell that only touches the object also takes its triangles or points.
+			int First = static_cast<int>(std::floor((ObjectAABB.GetMin()[Axis] - GridAABB.GetMin()[Axis]) / CellSize)) - 1;
+			int Last = static_cast<int>(std::floor((ObjectAABB.GetMax()[Axis] - GridAABB.GetMin()[Axis]) / CellSize)) + 1;
+			First = std::clamp(First, 0, Dimensions - 1);
+			Last = std::clamp(Last, First, Dimensions - 1);
+
+			FirstCell[Axis] = First;
+			CellCount[Axis] = Last - First + 1;
+		}
+	}
+
+	Data.resize(CellCount.x);
 	if (bUsingMultiThreading)
 	{
 		size_t ThreadCount = std::thread::hardware_concurrency();
 		// Using dedicated threads instead of the thread pool to make less changes to the existing code
 		std::vector<std::thread> Threads(ThreadCount);
 
-		size_t ChunkSize = Dimensions / ThreadCount;  // Divide the work into chunks per thread
+		size_t ChunkSize = CellCount.x / ThreadCount;  // Divide the work into chunks per thread
 		for (size_t i = 0; i < ThreadCount; ++i)
 		{
 			size_t Start = i * ChunkSize;
 			size_t End = (i + 1) * ChunkSize;
 			if (i == ThreadCount - 1)
-				End = Dimensions;  // Make sure the last thread covers all remaining elements
+				End = CellCount.x;  // Make sure the last thread covers all remaining elements
 
 			Threads[i] = std::thread([=]() {
-				InitializeSegment(Start, End, Dimensions, GridAABB, CellSize);
+				InitializeSegment(Start, End, CellCount, FirstCell, GridAABB, CellSize);
 			});
 		}
 
@@ -123,25 +147,7 @@ void MeasurementGrid::Init(FEAABB AABB, const float ResolutionInM)
 	}
 	else
 	{
-		for (size_t i = 0; i < Dimensions; i++)
-		{
-			Data[i].resize(Dimensions);
-			for (size_t j = 0; j < Dimensions; j++)
-				Data[i][j].resize(Dimensions);
-		}
-
-		const glm::vec3 Start = GridAABB.GetMin();
-		for (size_t i = 0; i < Dimensions; i++)
-		{
-			for (size_t j = 0; j < Dimensions; j++)
-			{
-				for (size_t k = 0; k < Dimensions; k++)
-				{
-					glm::vec3 CurrentAABBMin = Start + glm::vec3(CellSize * i, CellSize * j, CellSize * k);
-					Data[i][j][k].AABB = FEAABB(CurrentAABBMin, CurrentAABBMin + glm::vec3(CellSize));
-				}
-			}
-		}
+		InitializeSegment(0, CellCount.x, CellCount, FirstCell, GridAABB, CellSize);
 	}
 }
 
@@ -160,7 +166,7 @@ void MeasurementGrid::FillGridWithTrianglesDataThread(void* InputData, void* Out
 
 	const float CellSize = Data[0][0][0].AABB.GetLongestAxisLength();
 	const glm::vec3 GridMin = Data[0][0][0].AABB.GetMin();
-	const glm::vec3 GridMax = Data[Data.size() - 1][Data.size() - 1][Data.size() - 1].AABB.GetMax();
+	const glm::vec3 GridMax = Data.back().back().back().AABB.GetMax();
 
 	for (int l = Input->FirstIndexInArray; l <= Input->LastIndexInArray; l++)
 	{
@@ -181,7 +187,7 @@ void MeasurementGrid::FillGridWithTrianglesDataThread(void* InputData, void* Out
 		if (XEnd > Data.size())
 			XEnd = static_cast<int>(Data.size());
 
-		int YEnd = static_cast<int>(Data.size());
+		int YEnd = static_cast<int>(Data[0].size());
 
 		Distance = std::abs(TriangleMin.y - GridMin.y);
 		int YBegin = static_cast<int>(Distance / CellSize) - 1;
@@ -191,10 +197,10 @@ void MeasurementGrid::FillGridWithTrianglesDataThread(void* InputData, void* Out
 		Distance = std::abs(TriangleMax.y - GridMax.y);
 		YEnd -= static_cast<int>(Distance / CellSize);
 		YEnd++;
-		if (YEnd > Data.size())
-			YEnd = static_cast<int>(Data.size());
+		if (YEnd > Data[0].size())
+			YEnd = static_cast<int>(Data[0].size());
 
-		int ZEnd = static_cast<int>(Data.size());
+		int ZEnd = static_cast<int>(Data[0][0].size());
 
 		Distance = std::abs(TriangleMin.z - GridMin.z);
 		int ZBegin = static_cast<int>(Distance / CellSize) - 1;
@@ -204,8 +210,8 @@ void MeasurementGrid::FillGridWithTrianglesDataThread(void* InputData, void* Out
 		Distance = std::abs(TriangleMax.z - GridMax.z);
 		ZEnd -= static_cast<int>(Distance / CellSize);
 		ZEnd++;
-		if (ZEnd > Data.size())
-			ZEnd = static_cast<int>(Data.size());
+		if (ZEnd > Data[0][0].size())
+			ZEnd = static_cast<int>(Data[0][0].size());
 
 		// Cells with the same index along an axis have the same bounds along that axis.
 		for (size_t i = XBegin; i < XEnd; i++)
@@ -340,7 +346,7 @@ void MeasurementGrid::FillCellsWithTriangleInfo()
 	{
 		const float CellSize = Data[0][0][0].AABB.GetLongestAxisLength();
 		const glm::vec3 GridMin = Data[0][0][0].AABB.GetMin();
-		const glm::vec3 GridMax = Data[Data.size() - 1][Data.size() - 1][Data.size() - 1].AABB.GetMax();
+		const glm::vec3 GridMax = Data.back().back().back().AABB.GetMax();
 
 		DebugTotalTrianglesInCells = 0;
 
@@ -363,7 +369,7 @@ void MeasurementGrid::FillCellsWithTriangleInfo()
 
 			for (size_t i = XBegin; i < XEnd; i++)
 			{
-				int YEnd = static_cast<int>(Data.size());
+				int YEnd = static_cast<int>(Data[0].size());
 
 				Distance = static_cast<float>(sqrt(pow(TriangleAABB.GetMin().y - GridMin.y, 2.0)));
 				int YBegin = static_cast<int>(Distance / CellSize) - 1;
@@ -373,12 +379,12 @@ void MeasurementGrid::FillCellsWithTriangleInfo()
 				Distance = static_cast<float>(sqrt(pow(TriangleAABB.GetMax().y - GridMax.y, 2.0)));
 				YEnd -= static_cast<int>(Distance / CellSize);
 				YEnd++;
-				if (YEnd > Data.size())
-					YEnd = static_cast<int>(Data.size());
+				if (YEnd > Data[0].size())
+					YEnd = static_cast<int>(Data[0].size());
 
 				for (size_t j = YBegin; j < YEnd; j++)
 				{
-					int ZEnd = static_cast<int>(Data.size());
+					int ZEnd = static_cast<int>(Data[0][0].size());
 
 					Distance = static_cast<float>(sqrt(pow(TriangleAABB.GetMin().z - GridMin.z, 2.0)));
 					int ZBegin = static_cast<int>(Distance / CellSize) - 1;
@@ -388,8 +394,8 @@ void MeasurementGrid::FillCellsWithTriangleInfo()
 					Distance = static_cast<float>(sqrt(pow(TriangleAABB.GetMax().z - GridMax.z, 2.0)));
 					ZEnd -= static_cast<int>(Distance / CellSize);
 					ZEnd++;
-					if (ZEnd > Data.size())
-						ZEnd = static_cast<int>(Data.size());
+					if (ZEnd > Data[0][0].size())
+						ZEnd = static_cast<int>(Data[0][0].size());
 
 					for (size_t k = ZBegin; k < ZEnd; k++)
 					{
@@ -425,7 +431,7 @@ void MeasurementGrid::FillGridWithPointsDataThread(void* InputData, void* Output
 
 	const float CellSize = Data[0][0][0].AABB.GetLongestAxisLength();
 	const glm::vec3 GridMin = Data[0][0][0].AABB.GetMin();
-	const glm::vec3 GridMax = Data[Data.size() - 1][Data.size() - 1][Data.size() - 1].AABB.GetMax();
+	const glm::vec3 GridMax = Data.back().back().back().AABB.GetMax();
 
 	for (int l = Input->FirstIndexInArray; l <= Input->LastIndexInArray; l++)
 	{
@@ -442,7 +448,7 @@ void MeasurementGrid::FillGridWithPointsDataThread(void* InputData, void* Output
 		if (XEnd > Data.size())
 			XEnd = static_cast<int>(Data.size());
 
-		int YEnd = static_cast<int>(Data.size());
+		int YEnd = static_cast<int>(Data[0].size());
 
 		Distance = CurrentPoint.y - GridMin.y;
 		int YBegin = static_cast<int>(Distance / CellSize) - 1;
@@ -450,10 +456,10 @@ void MeasurementGrid::FillGridWithPointsDataThread(void* InputData, void* Output
 			YBegin = 0;
 
 		YEnd = YBegin + 3;
-		if (YEnd > Data.size())
-			YEnd = static_cast<int>(Data.size());
+		if (YEnd > Data[0].size())
+			YEnd = static_cast<int>(Data[0].size());
 
-		int ZEnd = static_cast<int>(Data.size());
+		int ZEnd = static_cast<int>(Data[0][0].size());
 
 		Distance = CurrentPoint.z - GridMin.z;
 		int ZBegin = static_cast<int>(Distance / CellSize) - 1;
@@ -461,8 +467,8 @@ void MeasurementGrid::FillGridWithPointsDataThread(void* InputData, void* Output
 			ZBegin = 0;
 
 		ZEnd = ZBegin + 3;
-		if (ZEnd > Data.size())
-			ZEnd = static_cast<int>(Data.size());
+		if (ZEnd > Data[0][0].size())
+			ZEnd = static_cast<int>(Data[0][0].size());
 
 		// Cells with the same index along an axis have the same bounds along that axis.
 		for (size_t i = XBegin; i < XEnd; i++)
@@ -593,7 +599,7 @@ void MeasurementGrid::FillCellsWithPointInfo()
 	{
 		const float CellSize = Data[0][0][0].AABB.GetLongestAxisLength();
 		const glm::vec3 GridMin = Data[0][0][0].AABB.GetMin();
-		const glm::vec3 GridMax = Data[Data.size() - 1][Data.size() - 1][Data.size() - 1].AABB.GetMax();
+		const glm::vec3 GridMax = Data.back().back().back().AABB.GetMax();
 
 		DebugTotalPointsInCells = 0;
 		for (int l = 0; l < CurrentPointCloudAnalysisData->RawPointCloudData.size(); l++)
@@ -613,7 +619,7 @@ void MeasurementGrid::FillCellsWithPointInfo()
 
 			for (size_t i = XBegin; i < XEnd; i++)
 			{
-				int YEnd = static_cast<int>(Data.size());
+				int YEnd = static_cast<int>(Data[0].size());
 
 				Distance = CurrentPoint.y - GridMin.y;
 				int YBegin = static_cast<int>(Distance / CellSize) - 2;
@@ -621,12 +627,12 @@ void MeasurementGrid::FillCellsWithPointInfo()
 					YBegin = 0;
 
 				YEnd = YBegin + 3;
-				if (YEnd > Data.size())
-					YEnd = static_cast<int>(Data.size());
+				if (YEnd > Data[0].size())
+					YEnd = static_cast<int>(Data[0].size());
 
 				for (size_t j = YBegin; j < YEnd; j++)
 				{
-					int ZEnd = static_cast<int>(Data.size());
+					int ZEnd = static_cast<int>(Data[0][0].size());
 
 					Distance = CurrentPoint.z - GridMin.z;
 					int ZBegin = static_cast<int>(Distance / CellSize) - 2;
@@ -634,8 +640,8 @@ void MeasurementGrid::FillCellsWithPointInfo()
 						ZBegin = 0;
 
 					ZEnd = ZBegin + 3;
-					if (ZEnd > Data.size())
-						ZEnd = static_cast<int>(Data.size());
+					if (ZEnd > Data[0][0].size())
+						ZEnd = static_cast<int>(Data[0][0].size());
 
 					for (size_t k = ZBegin; k < ZEnd; k++)
 					{
@@ -924,7 +930,7 @@ void MeasurementGrid::InternalSetSelectedCell(glm::vec3 NewSelectedCell)
 	SelectedCell = NewSelectedCell;
 
 	if (NewSelectedCell.x >= 0 && NewSelectedCell.y >= 0 && NewSelectedCell.z >= 0 &&
-		NewSelectedCell.x < Data.size() && NewSelectedCell.y < Data.size() && NewSelectedCell.z < Data.size())
+		NewSelectedCell.x < Data.size() && NewSelectedCell.y < Data[0].size() && NewSelectedCell.z < Data[0][0].size())
 	{
 		Data[static_cast<int>(NewSelectedCell.x)][static_cast<int>(NewSelectedCell.y)][static_cast<int>(NewSelectedCell.z)].bSelected = true;
 	}

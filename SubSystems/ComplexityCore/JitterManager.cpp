@@ -301,9 +301,9 @@ void JitterManager::RunNextJitter()
 	NodesToCalculate.clear();
 	for (size_t i = 0; i < Grid->Data.size(); i++)
 	{
-		for (size_t j = 0; j < Grid->Data.size(); j++)
+		for (size_t j = 0; j < Grid->Data[i].size(); j++)
 		{
-			for (size_t k = 0; k < Grid->Data.size(); k++)
+			for (size_t k = 0; k < Grid->Data[i][j].size(); k++)
 			{
 				if (!(ActiveObject->GetType() == DATA_SOURCE_TYPE::MESH ? Grid->Data[i][j][k].TrianglesInCell.empty() : Grid->Data[i][j][k].PointsInCell.empty()))
 					NodesToCalculate.push_back(&Grid->Data[i][j][k]);

@@ -52,7 +52,7 @@ struct MeasurementGrid
 
 	void AddOnSelectedCellChangedCallback(std::function<void(glm::vec3 SelectedCellIndex)> Callback);
 private:
-    void InitializeSegment(size_t BeginIndex, size_t EndIndex, size_t Dimensions, FEAABB GridAABB, float CellSize);
+    void InitializeSegment(size_t BeginIndex, size_t EndIndex, glm::ivec3 CellCount, glm::ivec3 FirstCell, FEAABB GridAABB, float CellSize);
 
     bool bUsingMultiThreading = true;
 	bool bTriangleMode = true;
