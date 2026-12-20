@@ -600,7 +600,7 @@ void AnnotationManager::UpdatePointCloudBuffers(AnnotationData* Data)
 		PackedOriginalColors.resize(ElementCount);
 		for (size_t j = 0; j < ElementCount; j++)
 		{
-			const std::vector<unsigned char>& OriginalColor = CurrentPointCloudAnalysisData->OriginalColors[i + j];
+			const std::array<unsigned char, 4>& OriginalColor = CurrentPointCloudAnalysisData->OriginalColors[i + j];
 			PackedOriginalColors[j] = (static_cast<unsigned int>(OriginalColor[0]) << 0) |
 				(static_cast<unsigned int>(OriginalColor[1]) << 8) |
 				(static_cast<unsigned int>(OriginalColor[2]) << 16) |

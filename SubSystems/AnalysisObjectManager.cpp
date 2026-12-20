@@ -549,95 +549,100 @@ void AnalysisObjectManager::LoadResource(std::string FilePath)
 	}
 	else if (FileExtension == ".las" || FileExtension == ".laz")
 	{
-		if (APPLICATION.HasConsoleWindow())
+		LASPluginInterface* LASPlugin = PLUGIN_MANAGER.GetPlugin<LASPluginInterface>(UNIQUE_ID.FromString(LASPluginInterface::PluginID));
+		if (LASPlugin == nullptr || LASPlugin->GetInterfaceVersion() != LASPluginInterface::InterfaceVersion)
 		{
-			LASPluginInterface* LASPlugin = PLUGIN_MANAGER.GetPlugin<LASPluginInterface>(UNIQUE_ID.FromString(LASPluginInterface::PluginID));
-			if (LASPlugin == nullptr || LASPlugin->GetInterfaceVersion() != LASPluginInterface::InterfaceVersion)
-			{
-				LOG.Add(std::string("Can't load file: ") + FilePath + " in function LoadResource. LASPlugin is not loaded.");
-				return;
-			}
-
-			const LASPluginInterface::FileData* LoadedData = LASPlugin->ReadFile(FilePath);
-			if (LoadedData == nullptr)
-				return;
-
-			const size_t PointCount = LoadedData->Positions.size() / 3;
-			std::vector<FEPointCloudVertexDouble> Vertices(PointCount);
-			for (size_t i = 0; i < PointCount; i++)
-			{
-				Vertices[i].X = LoadedData->Positions[i * 3];
-				Vertices[i].Y = LoadedData->Positions[i * 3 + 1];
-				Vertices[i].Z = LoadedData->Positions[i * 3 + 2];
-
-				// Same conversion as LASPlugin uses on import, so console and GUI get the same colors.
-				if (!LoadedData->Colors.empty())
-				{
-					Vertices[i].R = static_cast<unsigned char>(LoadedData->Colors[i * 3] / float(1 << 16) * 255);
-					Vertices[i].G = static_cast<unsigned char>(LoadedData->Colors[i * 3 + 1] / float(1 << 16) * 255);
-					Vertices[i].B = static_cast<unsigned char>(LoadedData->Colors[i * 3 + 2] / float(1 << 16) * 255);
-				}
-			}
-
-			glm::dvec3 Min = glm::dvec3(std::numeric_limits<double>::max());
-			glm::dvec3 Max = glm::dvec3(-std::numeric_limits<double>::max());
-
-			for (size_t i = 0; i < Vertices.size(); i++)
-			{
-				if (Vertices[i].X < Min.x)
-					Min.x = Vertices[i].X;
-
-				if (Vertices[i].X > Max.x)
-					Max.x = Vertices[i].X;
-
-				if (Vertices[i].Y < Min.y)
-					Min.y = Vertices[i].Y;
-
-				if (Vertices[i].Y > Max.y)
-					Max.y = Vertices[i].Y;
-
-				if (Vertices[i].Z < Min.z)
-					Min.z = Vertices[i].Z;
-
-				if (Vertices[i].Z > Max.z)
-					Max.z = Vertices[i].Z;
-			}
-
-			glm::dvec3 Extent = Max - Min;
-			glm::dvec3 Center = Min + Extent / 2.0;
-
-			// The centered coordinates are truncated to float because GUI path uses floats also.
-			for (size_t i = 0; i < Vertices.size(); i++)
-			{
-				Vertices[i].X = static_cast<float>(Vertices[i].X - Center.x);
-				Vertices[i].Y = static_cast<float>(Vertices[i].Y - Center.y);
-				Vertices[i].Z = static_cast<float>(Vertices[i].Z - Center.z);
-			}
-
-			FEAABB PointCloudAABB = FEAABB(Min - Center, Max - Center);
-
-			LoadedResource = new AnalysisObject();
-			LoadedResource->Type = DATA_SOURCE_TYPE::POINT_CLOUD;
-			LoadedResource->FilePath = FilePath;
-			LoadedResource->Name = FILE_SYSTEM.GetFileName(FilePath, false);
-			LoadedResource->EngineResource = nullptr;
-			LoadedResource->AnalysisData = ExtractAdditionalGeometryData(Vertices, PointCloudAABB);
-			LoadedResource->AppliedShift = Center;
+			LOG.Add(std::string("Can't load file: ") + FilePath + " in function LoadResource. LASPlugin is not loaded.");
+			return;
 		}
-		else
+
+		const LASPluginInterface::FileData* LoadedData = LASPlugin->ReadFile(FilePath);
+		if (LoadedData == nullptr)
+			return;
+
+		const size_t PointCount = LoadedData->Positions.size() / 3;
+		std::vector<FEPointCloudVertexDouble> Vertices(PointCount);
+		for (size_t i = 0; i < PointCount; i++)
 		{
-			FEPointCloud* PointCloud = RESOURCE_MANAGER.ImportPointCloud(FilePath);
+			Vertices[i].X = LoadedData->Positions[i * 3];
+			Vertices[i].Y = LoadedData->Positions[i * 3 + 1];
+			Vertices[i].Z = LoadedData->Positions[i * 3 + 2];
+
+			// Same conversion as LASPlugin uses on import.
+			if (!LoadedData->Colors.empty())
+			{
+				Vertices[i].R = static_cast<unsigned char>(LoadedData->Colors[i * 3] / float(1 << 16) * 255);
+				Vertices[i].G = static_cast<unsigned char>(LoadedData->Colors[i * 3 + 1] / float(1 << 16) * 255);
+				Vertices[i].B = static_cast<unsigned char>(LoadedData->Colors[i * 3 + 2] / float(1 << 16) * 255);
+			}
+		}
+
+		LASPlugin->ReleaseLastLoadedData();
+
+		glm::dvec3 Min = glm::dvec3(std::numeric_limits<double>::max());
+		glm::dvec3 Max = glm::dvec3(-std::numeric_limits<double>::max());
+
+		for (size_t i = 0; i < Vertices.size(); i++)
+		{
+			if (Vertices[i].X < Min.x)
+				Min.x = Vertices[i].X;
+
+			if (Vertices[i].X > Max.x)
+				Max.x = Vertices[i].X;
+
+			if (Vertices[i].Y < Min.y)
+				Min.y = Vertices[i].Y;
+
+			if (Vertices[i].Y > Max.y)
+				Max.y = Vertices[i].Y;
+
+			if (Vertices[i].Z < Min.z)
+				Min.z = Vertices[i].Z;
+
+			if (Vertices[i].Z > Max.z)
+				Max.z = Vertices[i].Z;
+		}
+
+		glm::dvec3 Extent = Max - Min;
+		glm::dvec3 Center = Min + Extent / 2.0;
+
+		// The centered coordinates are truncated to float because point cloud on GPU uses floats.
+		for (size_t i = 0; i < Vertices.size(); i++)
+		{
+			Vertices[i].X = static_cast<float>(Vertices[i].X - Center.x);
+			Vertices[i].Y = static_cast<float>(Vertices[i].Y - Center.y);
+			Vertices[i].Z = static_cast<float>(Vertices[i].Z - Center.z);
+		}
+
+		FEAABB PointCloudAABB = FEAABB(Min - Center, Max - Center);
+
+		FEPointCloud* PointCloud = nullptr;
+		if (!APPLICATION.HasConsoleWindow())
+		{
+			std::vector<FEPointCloudVertex> VerticesForRendering(Vertices.size());
+			for (size_t i = 0; i < Vertices.size(); i++)
+			{
+				VerticesForRendering[i].X = static_cast<float>(Vertices[i].X);
+				VerticesForRendering[i].Y = static_cast<float>(Vertices[i].Y);
+				VerticesForRendering[i].Z = static_cast<float>(Vertices[i].Z);
+				VerticesForRendering[i].R = Vertices[i].R;
+				VerticesForRendering[i].G = Vertices[i].G;
+				VerticesForRendering[i].B = Vertices[i].B;
+				VerticesForRendering[i].A = Vertices[i].A;
+			}
+
+			PointCloud = RESOURCE_MANAGER.RawDataToFEPointCloud(VerticesForRendering, FILE_SYSTEM.GetFileName(FilePath), FEUUID(), false, true);
 			if (PointCloud == nullptr)
 				return;
-
-			LoadedResource = new AnalysisObject();
-			LoadedResource->Type = DATA_SOURCE_TYPE::POINT_CLOUD;
-			LoadedResource->FilePath = FilePath;
-			LoadedResource->Name = FILE_SYSTEM.GetFileName(FilePath, false);
-			LoadedResource->EngineResource = PointCloud;
-			LoadedResource->AnalysisData = ExtractAdditionalGeometryData(PointCloud);
-			LoadedResource->AppliedShift = RESOURCE_MANAGER.GetLastLoadedPointCloudAppliedShift();
 		}
+
+		LoadedResource = new AnalysisObject();
+		LoadedResource->Type = DATA_SOURCE_TYPE::POINT_CLOUD;
+		LoadedResource->FilePath = FilePath;
+		LoadedResource->Name = FILE_SYSTEM.GetFileName(FilePath, false);
+		LoadedResource->EngineResource = PointCloud;
+		LoadedResource->AnalysisData = ExtractAdditionalGeometryData(Vertices, PointCloudAABB);
+		LoadedResource->AppliedShift = Center;
 	}
 
 	OnAnalysisObjectLoad(LoadedResource);
@@ -1255,7 +1260,8 @@ void AnalysisObjectManager::InitializeSceneObjects(AnalysisObject* NewAnalysisOb
 		FEPointCloud* PointCloud = static_cast<FEPointCloud*>(NewAnalysisObject->GetEngineResource());
 		NewAnalysisObject->Entity = MAIN_SCENE_MANAGER.GetMainScene()->CreateEntity("Point cloud entity");
 		NewAnalysisObject->Entity->AddComponent<FEPointCloudComponent>(PointCloud);
-		PointCloud->SetAdvancedRenderingEnabled(true);
+		if (!PointCloud->IsAdvancedRenderingEnabled())
+			PointCloud->SetAdvancedRenderingEnabled(true);
 	}
 
 	RENDERER.AddBeforeRenderCallback(NewAnalysisObject->Entity, AnalysisObjectManager::BeforeRender);
@@ -1380,7 +1386,7 @@ void AnalysisObjectManager::SavePointCloudToRUGFile(std::fstream& File, Analysis
 	// Use original colors, because point cloud colors can be modified in the application.
 	for (size_t i = 0; i < Vertices.size(); i++)
 	{
-		std::vector<unsigned char>& OriginalColor = CurrentPointCloudAnalysisData->OriginalColors[i];
+		std::array<unsigned char, 4>& OriginalColor = CurrentPointCloudAnalysisData->OriginalColors[i];
 
 		Colors[i * 4] = OriginalColor[0];
 		Colors[i * 4 + 1] = OriginalColor[1];

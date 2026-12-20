@@ -148,7 +148,7 @@ void LayerManager::PropagateLayerEvent(LayerEvent Event)
 
 					for (size_t i = 0; i < CurrentPointCloudAnalysisData->RawPointCloudData.size(); i++)
 					{
-						std::vector<unsigned char> OriginalColor = CurrentPointCloudAnalysisData->OriginalColors[i];
+						const std::array<unsigned char, 4>& OriginalColor = CurrentPointCloudAnalysisData->OriginalColors[i];
 
 						CurrentPointCloudAnalysisData->RawPointCloudData[i].R = OriginalColor[0];
 						CurrentPointCloudAnalysisData->RawPointCloudData[i].G = OriginalColor[1];

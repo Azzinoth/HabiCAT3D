@@ -95,7 +95,7 @@ class PointCloudAnalysisData : public ResourceAnalysisData
 	friend class AnalysisObjectManager;
 public:
 	std::vector<FEPointCloudVertexDouble> RawPointCloudData;
-	std::vector<std::vector<unsigned char>> OriginalColors;
+	std::vector<std::array<unsigned char, 4>> OriginalColors;
 };
 
 class DataLayer;

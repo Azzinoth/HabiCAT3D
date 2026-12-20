@@ -29,7 +29,7 @@ set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 
 # Before engine is added, because engine links plugins that are in its Plugins folder at that moment.
 include(${CMAKE_CURRENT_SOURCE_DIR}/SubSystems/FocalEngine/SubSystems/PluginSystem/FEPlugins.cmake)
-fe_require_plugin(LASPlugin REPOSITORY Azzinoth/LASPlugin VERSION 1.0.2 SHA256 7b6406d5c4e902881f14aeffdd5cdc2640da4725d919a05c693302c009bf13ef)
+fe_require_plugin(LASPlugin REPOSITORY Azzinoth/LASPlugin VERSION 1.0.3 SHA256 f0f1f293696ce69b6ae20a0474b7ae2a2fdac80217e97d7e995598424ef1b6e9)
 fe_require_plugin(GDALPlugin REPOSITORY Azzinoth/GDALPlugin VERSION 1.0.3 SHA256 c5e89e89f5df306b2c8c920d10462ab30c47a960f2234ad0a562367eac6c6eb4)
 
 option(HABICAT_MCP_SUPPORT "AI assistants could use HabiCAT through MCP server of MCPPlugin" OFF)
