@@ -128,6 +128,15 @@ void RugosityLayerProducer::CalculateOneNodeRugosity(GridNode* CurrentNode)
 		TotalArea += static_cast<float>(CurrentMeshAnalysisData->TrianglesArea[CurrentNode->TrianglesInCell[l]]);
 	}
 
+	// Cross product of two edges of a triangle: its length is twice the triangle area and its direction is the triangle normal.
+	std::vector<glm::dvec3> TrianglesEdgesCrossProduct;
+	TrianglesEdgesCrossProduct.reserve(CurrentNode->TrianglesInCell.size());
+	for (size_t l = 0; l < CurrentNode->TrianglesInCell.size(); l++)
+	{
+		const std::vector<glm::dvec3>& CurrentTriangle = CurrentMeshAnalysisData->Triangles[CurrentNode->TrianglesInCell[l]];
+		TrianglesEdgesCrossProduct.push_back(glm::cross(CurrentTriangle[1] - CurrentTriangle[0], CurrentTriangle[2] - CurrentTriangle[0]));
+	}
+
 	float CGALCorrectTotalArea = TotalArea;
 
 	std::vector<float> Rugosities;
@@ -136,6 +145,7 @@ void RugosityLayerProducer::CalculateOneNodeRugosity(GridNode* CurrentNode)
 	auto CalculateCellRugosity = [&](const glm::vec3 PointOnPlane, const glm::vec3 PlaneNormal) {
 		double Result = 0.0;
 		const CustomPlane ProjectionPlane(PointOnPlane, PlaneNormal);
+		const glm::dvec3 UnitPlaneNormal = glm::normalize(glm::dvec3(PlaneNormal));
 #ifdef CGAL_FOR_PROJECTION
 		Point_3 point_on_plane(0.0, 0.0, 0.0);
 		Vector_3 plane_normal(PlaneNormal.x, PlaneNormal.y, PlaneNormal.z);
@@ -285,11 +295,8 @@ void RugosityLayerProducer::CalculateOneNodeRugosity(GridNode* CurrentNode)
 
 				if (!RUGOSITY_LAYER_PRODUCER.bUseCGALInMin)
 				{
-					glm::dvec3 AProjection = ProjectionPlane.ProjectPoint(CurrentTriangle[0]);
-					glm::dvec3 BProjection = ProjectionPlane.ProjectPoint(CurrentTriangle[1]);
-					glm::dvec3 CProjection = ProjectionPlane.ProjectPoint(CurrentTriangle[2]);
-
-					ProjectionArea = GEOMETRY.CalculateTriangleArea(AProjection, BProjection, CProjection);
+					// Area of the triangle projected on the plane is half of the edges cross product taken along the plane normal.
+					ProjectionArea = 0.5 * std::abs(glm::dot(TrianglesEdgesCrossProduct[l], UnitPlaneNormal));
 					OriginalArea = CurrentMeshAnalysisData->TrianglesArea[CurrentNode->TrianglesInCell[l]];
 					Rugosities.push_back(static_cast<float>(OriginalArea / ProjectionArea));
 				}
