@@ -411,6 +411,11 @@ void LayerRasterizationManager::AfterAllGridRasterizationThreadFinished()
 
 	Debug_TotalAreaUsed = 0.0;
 
+	// Threads finish in different order from run to run, tasks are put in triangle order to get the same result every time.
+	std::stable_sort(MainThreadGridUpdateTasks.begin(), MainThreadGridUpdateTasks.end(), [](const GridUpdateTask& First, const GridUpdateTask& Second) {
+		return First.GeometryElementIndexToAdd < Second.GeometryElementIndexToAdd;
+	});
+
 	for (int i = 0; i < MainThreadGridUpdateTasks.size(); i++)
 	{
 		Grid[MainThreadGridUpdateTasks[i].FirstIndex][MainThreadGridUpdateTasks[i].SecondIndex].TrianglesInCell.push_back(MainThreadGridUpdateTasks[i].GeometryElementIndexToAdd);
@@ -907,7 +912,7 @@ void LayerRasterizationManager::PrepareLayerForExport(DataLayer* LayerToExport, 
 		if (i == LAYER_RASTERIZATION_MANAGER.THREAD_COUNT - 1)
 			NewThreadData->LastIndexInArray = static_cast<int>(CurrentMeshAnalysisData->Triangles.size() - 1);
 		else
-			NewThreadData->LastIndexInArray = (i + 1) * NumberOfTrianglesPerThread;
+			NewThreadData->LastIndexInArray = (i + 1) * NumberOfTrianglesPerThread - 1;
 
 		std::vector<GridUpdateTask>* OutputTasks = new std::vector<GridUpdateTask>();
 		TemporaryThreadDataArray.push_back(NewThreadData);

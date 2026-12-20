@@ -119,10 +119,13 @@ int JitterManager::GetJitterToDoCount()
 
 void JitterManager::CalculationThread(void* InputData, void* OutputData)
 {
-	CalculationThreadData* Input = reinterpret_cast<CalculationThreadData*>(InputData);
-	for (size_t i = 0; i < Input->Nodes.size(); i++)
+	while (true)
 	{
-		JITTER_MANAGER.CurrentFunc(Input->Nodes[i]);
+		const size_t NodeIndex = JITTER_MANAGER.NextNodeToCalculateIndex.fetch_add(1);
+		if (NodeIndex >= JITTER_MANAGER.NodesToCalculate.size())
+			break;
+
+		JITTER_MANAGER.CurrentFunc(JITTER_MANAGER.NodesToCalculate[NodeIndex]);
 	}
 }
 
@@ -135,44 +138,42 @@ void JitterManager::GatherCalculationThreadWork(void* OutputData)
 		JITTER_MANAGER.JitterThreadFinishedCount = 0;
 		JITTER_MANAGER.AfterAllCurrentJitterThreadsFinished();
 	}
+}
 
-	if (JITTER_MANAGER.TotalJitterIndex >= JITTER_MANAGER.GetJitterToDoCount() * JITTER_MANAGER.THREAD_COUNT)
+uint64_t JitterManager::GetTimeToFinishInMS()
+{
+	const uint64_t CurrentTime = TIME.GetTimeStamp(FE_TIME_RESOLUTION_NANOSECONDS);
+	const uint64_t TimePassed = CurrentTime - StartTime;
+	uint64_t ExpectedTotalTime = 0;
+
+	if (JitterDoneCount > 0 && JitterDoneCount < JitterToDoCount)
 	{
-		JITTER_MANAGER.ApproximateTimeToFinishInMS = 0;
+		// Remaining jitters are expected to take as long as finished ones did on average.
+		ExpectedTotalTime = (LastFinishedJitterTime - StartTime) / JitterDoneCount * JitterToDoCount;
 	}
-	else
+	else if (JitterDoneCount == 0)
 	{
-		uint64_t CurrentTime = TIME.GetTimeStamp(FE_TIME_RESOLUTION_NANOSECONDS);
-		uint64_t TimeDifference = CurrentTime - JITTER_MANAGER.LastProgressUpdatedTime;
-		JITTER_MANAGER.LastProgressUpdatedTime = CurrentTime;
+		// During the first jitter only the part of its nodes that is already handed out to threads is known.
+		const float FirstJitterProgress = GetProgress() * static_cast<float>(JitterToDoCount);
+		if (FirstJitterProgress <= 0.0f)
+			return 0;
 
-		uint64_t TimeDifferenceInMS = (CurrentTime - JITTER_MANAGER.StartTime) / 1000000;
-		int StepsLeft = JITTER_MANAGER.GetJitterToDoCount() * JITTER_MANAGER.THREAD_COUNT - JITTER_MANAGER.TotalJitterIndex;
-		float TimePerStep = float(TimeDifferenceInMS) / float(JITTER_MANAGER.TotalJitterIndex);
-
-		// For smoothing the time to finish.
-		JITTER_MANAGER.LastApproximationsOfTimeToFinish[JITTER_MANAGER.CurrentApproximationOfTimeToFinishIndex] = static_cast<uint64_t>(TimePerStep * StepsLeft);
-		
-		JITTER_MANAGER.CurrentApproximationOfTimeToFinishIndex++;
-		if (JITTER_MANAGER.CurrentApproximationOfTimeToFinishIndex >= JITTER_MANAGER.LastApproximationsOfTimeToFinish.size())
-			JITTER_MANAGER.CurrentApproximationOfTimeToFinishIndex = 0;
-
-		for (size_t i = 0; i < JITTER_MANAGER.LastApproximationsOfTimeToFinish.size(); i++)
-		{
-			JITTER_MANAGER.ApproximateTimeToFinishInMS += JITTER_MANAGER.LastApproximationsOfTimeToFinish[i];
-		}
-		JITTER_MANAGER.ApproximateTimeToFinishInMS /= JITTER_MANAGER.LastApproximationsOfTimeToFinish.size();
+		const float ExpectedJitterTime = static_cast<float>(NodesCalculationStartTime - StartTime) + static_cast<float>(CurrentTime - NodesCalculationStartTime) / FirstJitterProgress;
+		ExpectedTotalTime = static_cast<uint64_t>(ExpectedJitterTime * static_cast<float>(JitterToDoCount));
 	}
+
+	return ExpectedTotalTime > TimePassed ? (ExpectedTotalTime - TimePassed) / 1000000 : 0;
 }
 
 int JitterManager::GetTimeToFinishInSeconds()
 {
-	return static_cast<int>(JITTER_MANAGER.ApproximateTimeToFinishInMS / 1000);
+	return static_cast<int>(GetTimeToFinishInMS() / 1000);
 }
 
 void JitterManager::AfterAllCurrentJitterThreadsFinished()
 {
 	JITTER_MANAGER.JitterDoneCount++;
+	JITTER_MANAGER.LastFinishedJitterTime = TIME.GetTimeStamp(FE_TIME_RESOLUTION_NANOSECONDS);
 	JITTER_MANAGER.LastUsedGrid->FillMeasurementData();
 	JITTER_MANAGER.LastUsedGrid->bFullyLoaded = true;
 	JITTER_MANAGER.MoveResultDataFromGrid(JITTER_MANAGER.LastUsedGrid);
@@ -257,7 +258,12 @@ float JitterManager::GetProgress()
 	}
 	else
 	{
-		Result = float(JITTER_MANAGER.TotalJitterIndex) / (float(JITTER_MANAGER.GetJitterToDoCount()) * float(JITTER_MANAGER.THREAD_COUNT));
+		// Part of the current jitter that is already handed out to threads.
+		float CurrentJitterProgress = 0.0f;
+		if (!NodesToCalculate.empty())
+			CurrentJitterProgress = std::min(1.0f, static_cast<float>(NextNodeToCalculateIndex.load()) / static_cast<float>(NodesToCalculate.size()));
+
+		Result = (static_cast<float>(JitterDoneCount) + CurrentJitterProgress) / static_cast<float>(JitterToDoCount);
 	}
 
 	if (Result > 1.0f)
@@ -292,9 +298,7 @@ void JitterManager::RunNextJitter()
 	Grid->Init(FinalAABB, JITTER_MANAGER.GetResolutionInM());
 	ActiveObject->GetType() == DATA_SOURCE_TYPE::MESH ? Grid->FillCellsWithTriangleInfo() : Grid->FillCellsWithPointInfo();
 
-	int NodesWithDataCount = 0;
-	int TotalObjectCountInNodes = 0;
-	std::vector<GridNode*> NodesWithData;
+	NodesToCalculate.clear();
 	for (size_t i = 0; i < Grid->Data.size(); i++)
 	{
 		for (size_t j = 0; j < Grid->Data.size(); j++)
@@ -302,56 +306,20 @@ void JitterManager::RunNextJitter()
 			for (size_t k = 0; k < Grid->Data.size(); k++)
 			{
 				if (!(ActiveObject->GetType() == DATA_SOURCE_TYPE::MESH ? Grid->Data[i][j][k].TrianglesInCell.empty() : Grid->Data[i][j][k].PointsInCell.empty()))
-				{
-					TotalObjectCountInNodes += ActiveObject->GetType() == DATA_SOURCE_TYPE::MESH ? static_cast<int>(Grid->Data[i][j][k].TrianglesInCell.size()) : static_cast<int>(Grid->Data[i][j][k].PointsInCell.size());
-					NodesWithData.push_back(&Grid->Data[i][j][k]);
-				}
+					NodesToCalculate.push_back(&Grid->Data[i][j][k]);
 			}
 		}
 	}
-	NodesWithDataCount = static_cast<int>(NodesWithData.size());
 
-	THREAD_COUNT = THREAD_POOL.GetThreadCount() * 10;
-	// It should be based on complexity of the algorithm
-	// not only triangle/point count.
-	THREAD_COUNT = static_cast<int>(TotalObjectCountInNodes / (ActiveObject->GetType() == DATA_SOURCE_TYPE::MESH ? 10000.0 : 100000.0));
+	NextNodeToCalculateIndex = 0;
+	NodesCalculationStartTime = TIME.GetTimeStamp(FE_TIME_RESOLUTION_NANOSECONDS);
+	THREAD_COUNT = static_cast<int>(std::min<size_t>(THREAD_POOL.GetThreadCount(), NodesToCalculate.size()));
 	if (THREAD_COUNT < 1)
 		THREAD_COUNT = 1;
-	
-	int NumberOfObjectsPerThread = static_cast<int>(TotalObjectCountInNodes / THREAD_COUNT);
 
-	int LastAssignedIndex = -1;
-	int CurrentlyAssignedNodes = 0;
-	int CurrentlyAssignedObjects = 0;
-	std::vector<CalculationThreadData*> ThreadData;
 	for (int i = 0; i < THREAD_COUNT; i++)
 	{
-		CurrentlyAssignedNodes = 0;
-		CurrentlyAssignedObjects = 0;
-		CalculationThreadData* NewThreadData = new CalculationThreadData();
-
-		if (i == THREAD_COUNT - 1)
-		{
-			for (size_t j = LastAssignedIndex + 1; j < NodesWithData.size(); j++)
-			{
-				NewThreadData->Nodes.push_back(NodesWithData[j]);
-			}
-		}
-		else
-		{
-			for (size_t j = LastAssignedIndex + 1; j < NodesWithData.size(); j++)
-			{
-				NewThreadData->Nodes.push_back(NodesWithData[j]);
-				LastAssignedIndex = static_cast<int>(j);
-
-				CurrentlyAssignedObjects += static_cast<int>(ActiveObject->GetType() == DATA_SOURCE_TYPE::MESH ? NodesWithData[j]->TrianglesInCell.size() : NodesWithData[j]->PointsInCell.size());
-				if (CurrentlyAssignedObjects >= NumberOfObjectsPerThread)
-					break;
-			}
-		}
-
-		ThreadData.push_back(NewThreadData);
-		THREAD_POOL.Execute(CalculationThread, NewThreadData, nullptr, GatherCalculationThreadWork);
+		THREAD_POOL.Execute(CalculationThread, nullptr, nullptr, GatherCalculationThreadWork);
 	}
 }
 
@@ -475,10 +443,6 @@ void JitterManager::OnCalculationsStart()
 
 	TIME.BeginTimeStamp("JitterCalculateTotal");
 	JITTER_MANAGER.StartTime = TIME.GetTimeStamp(FE_TIME_RESOLUTION_NANOSECONDS);
-	JITTER_MANAGER.LastProgressUpdatedTime = TIME.GetTimeStamp(FE_TIME_RESOLUTION_NANOSECONDS);
-	JITTER_MANAGER.LastApproximationsOfTimeToFinish.clear();
-	JITTER_MANAGER.LastApproximationsOfTimeToFinish.resize(JITTER_MANAGER.CountOfApproximationsOfTimeToFinishToSave);
-	JITTER_MANAGER.CurrentApproximationOfTimeToFinishIndex = 0;
 
 	for (size_t i = 0; i < JITTER_MANAGER.OnCalculationsStartCallbacks.size(); i++)
 	{

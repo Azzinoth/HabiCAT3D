@@ -483,6 +483,7 @@ public:
 	std::vector<float> ProduceStandardDeviationData();
 
 	FEAABB GetAABBForJitteredGrid(GridInitData_Jitter* Settings, float CurrentResolutionInM);
+	uint64_t GetTimeToFinishInMS();
 	int GetTimeToFinishInSeconds();
 private:
 	SINGLETON_PRIVATE_PART(JitterManager)
@@ -533,30 +534,21 @@ private:
 
 	float LastTimeTookForCalculation;
 	uint64_t StartTime;
+	uint64_t LastFinishedJitterTime = 0;
+	uint64_t NodesCalculationStartTime = 0;
 
 	float FindStandardDeviation(std::vector<float> DataPoints);
 
 	bool bUsingAlternativeMultiThreading = true;
 
-	struct CalculationThreadData
-	{
-		int BeginIndex;
-		int EndIndex;
-
-		std::vector<GridNode*> Nodes;
-	};
+	std::vector<GridNode*> NodesToCalculate;
+	std::atomic<size_t> NextNodeToCalculateIndex = 0;
 
 	static void CalculationThread(void* InputData, void* OutputData);
 	void AfterAllCurrentJitterThreadsFinished();
 	static void GatherCalculationThreadWork(void* OutputData);
 
 	void RunNextJitter();
-
-	uint64_t LastProgressUpdatedTime;
-	std::vector<uint64_t> LastApproximationsOfTimeToFinish;
-	const int CountOfApproximationsOfTimeToFinishToSave = 10;
-	size_t CurrentApproximationOfTimeToFinishIndex = 0;
-	uint64_t ApproximateTimeToFinishInMS;
 };
 
 #define JITTER_MANAGER JitterManager::GetInstance()
