@@ -367,6 +367,31 @@ double FractalDimensionLayerProducer::RunOnAllInternalNodesWithData(GridNode* Ou
 			const bool bCanSkipBoxesAwayFromPlane = glm::dot(TriangleNormal, TriangleNormal) > 1e-8 * glm::dot(FirstEdge, FirstEdge) * glm::dot(SecondEdge, SecondEdge);
 			const glm::vec3 VerticesInFloat[3] = { glm::vec3(CurrentTriangle[0]), glm::vec3(CurrentTriangle[1]), glm::vec3(CurrentTriangle[2]) };
 
+			// Box is also skipped when it is outside of triangle outline, looking along the axis that is closest to triangle normal.
+			// For each edge: direction across the edge in that view, and range that triangle takes along this direction, from first vertex.
+			const glm::dvec3 AbsoluteNormal = glm::abs(TriangleNormal);
+			const int ViewAxis = AbsoluteNormal.x >= AbsoluteNormal.y && AbsoluteNormal.x >= AbsoluteNormal.z ? 0 : (AbsoluteNormal.y >= AbsoluteNormal.z ? 1 : 2);
+			const int FirstViewAxis = (ViewAxis + 1) % 3;
+			const int SecondViewAxis = (ViewAxis + 2) % 3;
+			glm::dvec2 AcrossEdge[3];
+			double TriangleMinAcrossEdge[3];
+			double TriangleMaxAcrossEdge[3];
+			for (int Edge = 0; Edge < 3; Edge++)
+			{
+				const glm::dvec3 EdgeVector = CurrentTriangle[(Edge + 1) % 3] - CurrentTriangle[Edge];
+				AcrossEdge[Edge] = glm::dvec2(-EdgeVector[SecondViewAxis], EdgeVector[FirstViewAxis]);
+
+				TriangleMinAcrossEdge[Edge] = 0.0;
+				TriangleMaxAcrossEdge[Edge] = 0.0;
+				for (int Vertex = 1; Vertex < 3; Vertex++)
+				{
+					const glm::dvec3 FromFirstVertex = CurrentTriangle[Vertex] - CurrentTriangle[0];
+					const double VertexPosition = AcrossEdge[Edge].x * FromFirstVertex[FirstViewAxis] + AcrossEdge[Edge].y * FromFirstVertex[SecondViewAxis];
+					TriangleMinAcrossEdge[Edge] = std::min(TriangleMinAcrossEdge[Edge], VertexPosition);
+					TriangleMaxAcrossEdge[Edge] = std::max(TriangleMaxAcrossEdge[Edge], VertexPosition);
+				}
+			}
+
 			for (int X = MinGridX; X <= MaxGridX; ++X)
 			{
 				for (int Y = MinGridY; Y <= MaxGridY; ++Y)
@@ -382,10 +407,19 @@ double FractalDimensionLayerProducer::RunOnAllInternalNodesWithData(GridNode* Ou
 							{
 								const glm::dvec3 BoxCenter = (glm::dvec3(BoxMin) + glm::dvec3(BoxMax)) * 0.5;
 								const glm::dvec3 BoxHalfSize = (glm::dvec3(BoxMax) - glm::dvec3(BoxMin)) * 0.5;
-								const double CenterDistanceToPlane = std::abs(glm::dot(TriangleNormal, BoxCenter - CurrentTriangle[0]));
+								const glm::dvec3 FromFirstVertex = BoxCenter - CurrentTriangle[0];
+								const double CenterDistanceToPlane = std::abs(glm::dot(TriangleNormal, FromFirstVertex));
 								const double BoxExtentAlongNormal = glm::dot(glm::abs(TriangleNormal), BoxHalfSize);
+								bool bBoxIsAwayFromTriangle = CenterDistanceToPlane > BoxExtentAlongNormal * 1.001;
+								for (int Edge = 0; Edge < 3 && !bBoxIsAwayFromTriangle; Edge++)
+								{
+									const double BoxPosition = AcrossEdge[Edge].x * FromFirstVertex[FirstViewAxis] + AcrossEdge[Edge].y * FromFirstVertex[SecondViewAxis];
+									const double BoxExtent = (std::abs(AcrossEdge[Edge].x) * BoxHalfSize[FirstViewAxis] + std::abs(AcrossEdge[Edge].y) * BoxHalfSize[SecondViewAxis]) * 1.001;
+									bBoxIsAwayFromTriangle = BoxPosition - BoxExtent > TriangleMaxAcrossEdge[Edge] || BoxPosition + BoxExtent < TriangleMinAcrossEdge[Edge];
+								}
+
 								// Box with a vertex inside is not skipped, full test checks vertices in float precision, the same way as here.
-								if (CenterDistanceToPlane > BoxExtentAlongNormal * 1.001 &&
+								if (bBoxIsAwayFromTriangle &&
 									!IsPointInBox(VerticesInFloat[0], BoxMin, BoxMax) && !IsPointInBox(VerticesInFloat[1], BoxMin, BoxMax) && !IsPointInBox(VerticesInFloat[2], BoxMin, BoxMax))
 									continue;
 							}
