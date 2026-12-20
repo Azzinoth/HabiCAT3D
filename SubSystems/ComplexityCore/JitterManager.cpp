@@ -381,6 +381,7 @@ void JitterManager::MoveResultDataFromGrid(MeasurementGrid* Grid)
 		return;
 
 	PerJitterResult.resize(PerJitterResult.size() + 1);
+	PerJitterResult.back().reserve(DataToUse.size());
 
 	if (Result.size() != DataToUse.size())
 		Result.resize(DataToUse.size());
@@ -435,6 +436,9 @@ void JitterManager::OnCalculationsStart()
 	AnalysisObject* ActiveObject = ANALYSIS_OBJECT_MANAGER.GetActiveAnalysisObject();
 	if (ActiveObject == nullptr)
 		return;
+
+	delete JITTER_MANAGER.LastUsedGrid;
+	JITTER_MANAGER.LastUsedGrid = nullptr;
 
 	JITTER_MANAGER.Result.clear();
 	JITTER_MANAGER.PerJitterResult.clear();

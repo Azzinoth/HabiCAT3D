@@ -165,49 +165,58 @@ void MeasurementGrid::FillGridWithTrianglesDataThread(void* InputData, void* Out
 	for (int l = Input->FirstIndexInArray; l <= Input->LastIndexInArray; l++)
 	{
 		FEAABB TriangleAABB = FEAABB(CurrentMeshAnalysisData->Triangles[l]);
+		const glm::vec3 TriangleMin = TriangleAABB.GetMin();
+		const glm::vec3 TriangleMax = TriangleAABB.GetMax();
 
 		int XEnd = static_cast<int>(Data.size());
 
-		float Distance = static_cast<float>(sqrt(pow(TriangleAABB.GetMin().x - GridMin.x, 2.0)));
+		float Distance = std::abs(TriangleMin.x - GridMin.x);
 		int XBegin = static_cast<int>(Distance / CellSize) - 1;
 		if (XBegin < 0)
 			XBegin = 0;
 
-		Distance = static_cast<float>(sqrt(pow(TriangleAABB.GetMax().x - GridMax.x, 2.0)));
+		Distance = std::abs(TriangleMax.x - GridMax.x);
 		XEnd -= static_cast<int>(Distance / CellSize);
 		XEnd++;
 		if (XEnd > Data.size())
 			XEnd = static_cast<int>(Data.size());
 
+		int YEnd = static_cast<int>(Data.size());
+
+		Distance = std::abs(TriangleMin.y - GridMin.y);
+		int YBegin = static_cast<int>(Distance / CellSize) - 1;
+		if (YBegin < 0)
+			YBegin = 0;
+
+		Distance = std::abs(TriangleMax.y - GridMax.y);
+		YEnd -= static_cast<int>(Distance / CellSize);
+		YEnd++;
+		if (YEnd > Data.size())
+			YEnd = static_cast<int>(Data.size());
+
+		int ZEnd = static_cast<int>(Data.size());
+
+		Distance = std::abs(TriangleMin.z - GridMin.z);
+		int ZBegin = static_cast<int>(Distance / CellSize) - 1;
+		if (ZBegin < 0)
+			ZBegin = 0;
+
+		Distance = std::abs(TriangleMax.z - GridMax.z);
+		ZEnd -= static_cast<int>(Distance / CellSize);
+		ZEnd++;
+		if (ZEnd > Data.size())
+			ZEnd = static_cast<int>(Data.size());
+
+		// Cells with the same index along an axis have the same bounds along that axis.
 		for (size_t i = XBegin; i < XEnd; i++)
 		{
-			int YEnd = static_cast<int>(Data.size());
-
-			Distance = static_cast<float>(sqrt(pow(TriangleAABB.GetMin().y - GridMin.y, 2.0)));
-			int YBegin = static_cast<int>(Distance / CellSize) - 1;
-			if (YBegin < 0)
-				YBegin = 0;
-
-			Distance = static_cast<float>(sqrt(pow(TriangleAABB.GetMax().y - GridMax.y, 2.0)));
-			YEnd -= static_cast<int>(Distance / CellSize);
-			YEnd++;
-			if (YEnd > Data.size())
-				YEnd = static_cast<int>(Data.size());
+			if (Data[i][0][0].AABB.GetMax().x < TriangleMin.x || Data[i][0][0].AABB.GetMin().x > TriangleMax.x)
+				continue;
 
 			for (size_t j = YBegin; j < YEnd; j++)
 			{
-				int ZEnd = static_cast<int>(Data.size());
-
-				Distance = static_cast<float>(sqrt(pow(TriangleAABB.GetMin().z - GridMin.z, 2.0)));
-				int ZBegin = static_cast<int>(Distance / CellSize) - 1;
-				if (ZBegin < 0)
-					ZBegin = 0;
-
-				Distance = static_cast<float>(sqrt(pow(TriangleAABB.GetMax().z - GridMax.z, 2.0)));
-				ZEnd -= static_cast<int>(Distance / CellSize);
-				ZEnd++;
-				if (ZEnd > Data.size())
-					ZEnd = static_cast<int>(Data.size());
+				if (Data[0][j][0].AABB.GetMax().y < TriangleMin.y || Data[0][j][0].AABB.GetMin().y > TriangleMax.y)
+					continue;
 
 				for (size_t k = ZBegin; k < ZEnd; k++)
 				{
@@ -289,18 +298,39 @@ void MeasurementGrid::FillCellsWithTriangleInfo()
 			delete ThreadData[i];
 		}
 
-		for (int i = 0; i < AllOutputTasks.size(); i++)
+		// Each thread fills only its own slices of the grid and reads tasks in the same order, so order of triangles in cells does not change.
+		std::vector<int> SliceToThreadIndex(Data.size());
+		for (size_t i = 0; i < SliceToThreadIndex.size(); i++)
+			SliceToThreadIndex[i] = static_cast<int>(i % LocalThreadCount);
+
+		std::vector<FEUUID> MergeThreadIDs;
+		for (int ThreadIndex = 0; ThreadIndex < LocalThreadCount; ThreadIndex++)
 		{
-			for (int j = 0; j < AllOutputTasks[i]->size(); j++)
-			{
-				const int FirstIndex = AllOutputTasks[i]->at(j).FirstIndex;
-				const int SecondIndex = AllOutputTasks[i]->at(j).SecondIndex;
-				const int ThirdIndex = AllOutputTasks[i]->at(j).ThirdIndex;
-				const int GeometryElementIndexToAdd = AllOutputTasks[i]->at(j).GeometryElementIndexToAdd;
+			MergeThreadIDs.push_back(THREAD_POOL.CreateLightThread());
+			THREAD_POOL.ExecuteLightThread(MergeThreadIDs.back(), [&, ThreadIndex]() {
+				for (size_t i = 0; i < AllOutputTasks.size(); i++)
+				{
+					for (const GridUpdateTask& Task : *AllOutputTasks[i])
+					{
+						if (SliceToThreadIndex[Task.FirstIndex] == ThreadIndex)
+							Data[Task.FirstIndex][Task.SecondIndex][Task.ThirdIndex].TrianglesInCell.push_back(Task.GeometryElementIndexToAdd);
+					}
+				}
+			});
+		}
 
-				Data[FirstIndex][SecondIndex][ThirdIndex].TrianglesInCell.push_back(GeometryElementIndexToAdd);
-			}
+		for (size_t i = 0; i < MergeThreadIDs.size(); i++)
+		{
+			THREAD_POOL.WaitForLightThread(MergeThreadIDs[i]);
+		}
 
+		for (size_t i = 0; i < MergeThreadIDs.size(); i++)
+		{
+			THREAD_POOL.RemoveLightThread(MergeThreadIDs[i]);
+		}
+
+		for (size_t i = 0; i < AllOutputTasks.size(); i++)
+		{
 			delete AllOutputTasks[i];
 		}
 
@@ -412,31 +442,38 @@ void MeasurementGrid::FillGridWithPointsDataThread(void* InputData, void* Output
 		if (XEnd > Data.size())
 			XEnd = static_cast<int>(Data.size());
 
+		int YEnd = static_cast<int>(Data.size());
+
+		Distance = CurrentPoint.y - GridMin.y;
+		int YBegin = static_cast<int>(Distance / CellSize) - 1;
+		if (YBegin < 0)
+			YBegin = 0;
+
+		YEnd = YBegin + 3;
+		if (YEnd > Data.size())
+			YEnd = static_cast<int>(Data.size());
+
+		int ZEnd = static_cast<int>(Data.size());
+
+		Distance = CurrentPoint.z - GridMin.z;
+		int ZBegin = static_cast<int>(Distance / CellSize) - 1;
+		if (ZBegin < 0)
+			ZBegin = 0;
+
+		ZEnd = ZBegin + 3;
+		if (ZEnd > Data.size())
+			ZEnd = static_cast<int>(Data.size());
+
+		// Cells with the same index along an axis have the same bounds along that axis.
 		for (size_t i = XBegin; i < XEnd; i++)
 		{
-			int YEnd = static_cast<int>(Data.size());
-
-			Distance = CurrentPoint.y - GridMin.y;
-			int YBegin = static_cast<int>(Distance / CellSize) - 1;
-			if (YBegin < 0)
-				YBegin = 0;
-
-			YEnd = YBegin + 3;
-			if (YEnd > Data.size())
-				YEnd = static_cast<int>(Data.size());
+			if (CurrentPoint.x < Data[i][0][0].AABB.GetMin().x || CurrentPoint.x > Data[i][0][0].AABB.GetMax().x)
+				continue;
 
 			for (size_t j = YBegin; j < YEnd; j++)
 			{
-				int ZEnd = static_cast<int>(Data.size());
-
-				Distance = CurrentPoint.z - GridMin.z;
-				int ZBegin = static_cast<int>(Distance / CellSize) - 1;
-				if (ZBegin < 0)
-					ZBegin = 0;
-
-				ZEnd = ZBegin + 3;
-				if (ZEnd > Data.size())
-					ZEnd = static_cast<int>(Data.size());
+				if (CurrentPoint.y < Data[0][j][0].AABB.GetMin().y || CurrentPoint.y > Data[0][j][0].AABB.GetMax().y)
+					continue;
 
 				for (size_t k = ZBegin; k < ZEnd; k++)
 				{
@@ -514,18 +551,39 @@ void MeasurementGrid::FillCellsWithPointInfo()
 			delete ThreadData[i];
 		}
 
-		for (int i = 0; i < AllOutputTasks.size(); i++)
+		// Each thread fills only its own slices of the grid and reads tasks in the same order, so order of points in cells does not change.
+		std::vector<int> SliceToThreadIndex(Data.size());
+		for (size_t i = 0; i < SliceToThreadIndex.size(); i++)
+			SliceToThreadIndex[i] = static_cast<int>(i % LocalThreadCount);
+
+		std::vector<FEUUID> MergeThreadIDs;
+		for (int ThreadIndex = 0; ThreadIndex < LocalThreadCount; ThreadIndex++)
 		{
-			for (int j = 0; j < AllOutputTasks[i]->size(); j++)
-			{
-				const int FirstIndex = AllOutputTasks[i]->at(j).FirstIndex;
-				const int SecondIndex = AllOutputTasks[i]->at(j).SecondIndex;
-				const int ThirdIndex = AllOutputTasks[i]->at(j).ThirdIndex;
-				const int GeometryElementIndexToAdd = AllOutputTasks[i]->at(j).GeometryElementIndexToAdd;
+			MergeThreadIDs.push_back(THREAD_POOL.CreateLightThread());
+			THREAD_POOL.ExecuteLightThread(MergeThreadIDs.back(), [&, ThreadIndex]() {
+				for (size_t i = 0; i < AllOutputTasks.size(); i++)
+				{
+					for (const GridUpdateTask& Task : *AllOutputTasks[i])
+					{
+						if (SliceToThreadIndex[Task.FirstIndex] == ThreadIndex)
+							Data[Task.FirstIndex][Task.SecondIndex][Task.ThirdIndex].PointsInCell.push_back(Task.GeometryElementIndexToAdd);
+					}
+				}
+			});
+		}
 
-				Data[FirstIndex][SecondIndex][ThirdIndex].PointsInCell.push_back(GeometryElementIndexToAdd);
-			}
+		for (size_t i = 0; i < MergeThreadIDs.size(); i++)
+		{
+			THREAD_POOL.WaitForLightThread(MergeThreadIDs[i]);
+		}
 
+		for (size_t i = 0; i < MergeThreadIDs.size(); i++)
+		{
+			THREAD_POOL.RemoveLightThread(MergeThreadIDs[i]);
+		}
+
+		for (size_t i = 0; i < AllOutputTasks.size(); i++)
+		{
 			delete AllOutputTasks[i];
 		}
 

@@ -342,45 +342,20 @@ void RugosityLayerProducer::CalculateOneNodeRugosity(GridNode* CurrentNode)
 
 	if (RUGOSITY_LAYER_PRODUCER.bUseCGALVariant)
 	{
-		std::vector<double> FEVerticesFinal;
-		std::vector<int> FEIndicesFinal;
+		std::vector<Point_3> CGALPoints;
+		CGALPoints.reserve(CurrentNode->TrianglesInCell.size() * 3);
+		std::vector<Polygon_3> CGALFaces;
+		CGALFaces.resize(CurrentNode->TrianglesInCell.size());
 
 		for (int l = 0; l < CurrentNode->TrianglesInCell.size(); l++)
 		{
-			const int TriangleIndex = CurrentNode->TrianglesInCell[l];
+			const std::vector<glm::dvec3>& CurrentTriangle = CurrentMeshAnalysisData->Triangles[CurrentNode->TrianglesInCell[l]];
 
-			FEVerticesFinal.push_back(CurrentMeshAnalysisData->Triangles[TriangleIndex][0][0]);
-			FEVerticesFinal.push_back(CurrentMeshAnalysisData->Triangles[TriangleIndex][0][1]);
-			FEVerticesFinal.push_back(CurrentMeshAnalysisData->Triangles[TriangleIndex][0][2]);
-			FEIndicesFinal.push_back(l * 3);
+			CGALPoints.push_back(Point_3(CurrentTriangle[0][0], CurrentTriangle[0][1], CurrentTriangle[0][2]));
+			CGALPoints.push_back(Point_3(CurrentTriangle[1][0], CurrentTriangle[1][1], CurrentTriangle[1][2]));
+			CGALPoints.push_back(Point_3(CurrentTriangle[2][0], CurrentTriangle[2][1], CurrentTriangle[2][2]));
 
-			FEVerticesFinal.push_back(CurrentMeshAnalysisData->Triangles[TriangleIndex][1][0]);
-			FEVerticesFinal.push_back(CurrentMeshAnalysisData->Triangles[TriangleIndex][1][1]);
-			FEVerticesFinal.push_back(CurrentMeshAnalysisData->Triangles[TriangleIndex][1][2]);
-			FEIndicesFinal.push_back(l * 3 + 1);
-
-			FEVerticesFinal.push_back(CurrentMeshAnalysisData->Triangles[TriangleIndex][2][0]);
-			FEVerticesFinal.push_back(CurrentMeshAnalysisData->Triangles[TriangleIndex][2][1]);
-			FEVerticesFinal.push_back(CurrentMeshAnalysisData->Triangles[TriangleIndex][2][2]);
-			FEIndicesFinal.push_back(l * 3 + 2);
-		}
-
-		// Formatting data to CGAL format.
-		std::vector<Polygon_3> CGALFaces;
-		CGALFaces.resize(FEIndicesFinal.size() / 3);
-		int count = 0;
-		for (size_t i = 0; i < FEIndicesFinal.size(); i += 3)
-		{
-			CGALFaces[count].push_back(FEIndicesFinal[i]);
-			CGALFaces[count].push_back(FEIndicesFinal[i + 1]);
-			CGALFaces[count].push_back(FEIndicesFinal[i + 2]);
-			count++;
-		}
-
-		std::vector<Point_3> CGALPoints;
-		for (size_t i = 0; i < FEVerticesFinal.size(); i += 3)
-		{
-			CGALPoints.push_back(Point_3(FEVerticesFinal[i], FEVerticesFinal[i + 1], FEVerticesFinal[i + 2]));
+			CGALFaces[l] = { static_cast<size_t>(l * 3), static_cast<size_t>(l * 3 + 1), static_cast<size_t>(l * 3 + 2) };
 		}
 
 		Surface_mesh result;
