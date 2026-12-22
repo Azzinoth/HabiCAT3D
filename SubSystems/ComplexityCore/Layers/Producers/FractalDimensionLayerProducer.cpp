@@ -289,7 +289,7 @@ double FractalDimensionLayerProducer::RunOnAllInternalNodesWithData(GridNode* Ou
 		int GridZ = static_cast<int>(DivisionFactors[i]);
 
 		int Count = 0;
-		std::vector<bool> Grid(GridX * GridY * GridZ, false);
+		std::vector<char> Grid(GridX * GridY * GridZ, false);
 
 		size_t ElementCount = CurrentType == DATA_SOURCE_TYPE::MESH ? OuterNode->TrianglesInCell.size() : OuterNode->PointsInCell.size();
 		// Iterate through all geometry elements (triangles or points).
@@ -358,6 +358,20 @@ double FractalDimensionLayerProducer::RunOnAllInternalNodesWithData(GridNode* Ou
 			MaxGridX = std::min(MaxGridX, GridX - 1);
 			MaxGridY = std::min(MaxGridY, GridY - 1);
 			MaxGridZ = std::min(MaxGridZ, GridZ - 1);
+
+			// Most of triangles touch only boxes that are already counted.
+			bool bAllBoxesAreCounted = true;
+			for (int X = MinGridX; X <= MaxGridX && bAllBoxesAreCounted; ++X)
+			{
+				for (int Y = MinGridY; Y <= MaxGridY && bAllBoxesAreCounted; ++Y)
+				{
+					for (int Z = MinGridZ; Z <= MaxGridZ && bAllBoxesAreCounted; ++Z)
+						bAllBoxesAreCounted = Grid[(X * GridY + Y) * GridZ + Z];
+				}
+			}
+
+			if (bAllBoxesAreCounted)
+				continue;
 
 			// Box that is away from the plane of triangle can not intersect it, so full test is skipped for such box.
 			// Very thin triangles have unreliable normal and are always tested in full.

@@ -350,8 +350,6 @@ void RugosityLayerProducer::CalculateOneNodeRugosity(GridNode* CurrentNode)
 	{
 		std::vector<Point_3> CGALPoints;
 		CGALPoints.reserve(CurrentNode->TrianglesInCell.size() * 3);
-		std::vector<Polygon_3> CGALFaces;
-		CGALFaces.resize(CurrentNode->TrianglesInCell.size());
 
 		for (int l = 0; l < CurrentNode->TrianglesInCell.size(); l++)
 		{
@@ -360,23 +358,11 @@ void RugosityLayerProducer::CalculateOneNodeRugosity(GridNode* CurrentNode)
 			CGALPoints.push_back(Point_3(CurrentTriangle[0][0], CurrentTriangle[0][1], CurrentTriangle[0][2]));
 			CGALPoints.push_back(Point_3(CurrentTriangle[1][0], CurrentTriangle[1][1], CurrentTriangle[1][2]));
 			CGALPoints.push_back(Point_3(CurrentTriangle[2][0], CurrentTriangle[2][1], CurrentTriangle[2][2]));
-
-			CGALFaces[l] = { static_cast<size_t>(l * 3), static_cast<size_t>(l * 3 + 1), static_cast<size_t>(l * 3 + 2) };
 		}
-
-		Surface_mesh result;
-
-		if (!PMP::is_polygon_soup_a_polygon_mesh(CGALFaces))
-		{
-			PMP::repair_polygon_soup(CGALPoints, CGALFaces);
-			PMP::orient_polygon_soup(CGALPoints, CGALFaces);
-		}
-
-		PMP::polygon_soup_to_polygon_mesh(CGALPoints, CGALFaces, result);
 
 		Kernel::Plane_3 plane;
 		Kernel::Point_3 centroid;
-		Kernel::FT quality = linear_least_squares_fitting_3(result.points().begin(), result.points().end(), plane, centroid, CGAL::Dimension_tag<0>());
+		Kernel::FT quality = linear_least_squares_fitting_3(CGALPoints.begin(), CGALPoints.end(), plane, centroid, CGAL::Dimension_tag<0>());
 
 		const auto CGALNormal = plane.perpendicular_line(centroid);
 
