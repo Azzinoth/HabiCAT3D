@@ -8,6 +8,7 @@ struct SemanticVersion
 	int Major = 0;
 	int Minor = 0;
 	int Patch = 0;
+	bool bHasSuffix = false;
 };
 
 class UpdateManager

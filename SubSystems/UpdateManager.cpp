@@ -13,6 +13,10 @@ bool UpdateManager::ParseVersion(const std::string& Text, SemanticVersion& Resul
 	if (!Cleaned.empty() && (Cleaned[0] == 'v' || Cleaned[0] == 'V'))
 		Cleaned.erase(0, 1);
 
+	// Suffix of the version, for example "WIP", is not a part of the number.
+	const size_t SuffixPosition = Cleaned.find(' ');
+	Cleaned = Cleaned.substr(0, SuffixPosition);
+
 	if (Cleaned.empty())
 		return false;
 
@@ -41,6 +45,7 @@ bool UpdateManager::ParseVersion(const std::string& Text, SemanticVersion& Resul
 	Result.Major = Components[0];
 	Result.Minor = Components[1];
 	Result.Patch = Components[2];
+	Result.bHasSuffix = SuffixPosition != std::string::npos;
 	return true;
 }
 
@@ -55,7 +60,11 @@ bool UpdateManager::IsNewer(const SemanticVersion& Remote, const SemanticVersion
 	RemoteFraction.append(Length - RemoteFraction.size(), '0');
 	LocalFraction.append(Length - LocalFraction.size(), '0');
 
-	return RemoteFraction > LocalFraction;
+	if (RemoteFraction != LocalFraction)
+		return RemoteFraction > LocalFraction;
+
+	// "0.9.5 WIP" is older than the release 0.9.5.
+	return Local.bHasSuffix && !Remote.bHasSuffix;
 }
 
 std::string UpdateManager::ExtractJsonString(const std::string& Json, const std::string& Key)
