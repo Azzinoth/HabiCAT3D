@@ -192,6 +192,8 @@ file(GLOB SubSystems_ConsoleJobs_SRC
 	"SubSystems/ConsoleJobs/ExportLayerAsImageJob.cpp"
 	"SubSystems/ConsoleJobs/QueryJob.h"
 	"SubSystems/ConsoleJobs/QueryJob.cpp"
+	"SubSystems/ConsoleJobs/ScreenshotJob.h"
+	"SubSystems/ConsoleJobs/ScreenshotJob.cpp"
 	"SubSystems/ConsoleJobs/ConsoleJobManager.h"
 	"SubSystems/ConsoleJobs/ConsoleJobManager.cpp"
 )
@@ -308,6 +310,9 @@ if(HABICAT_MCP_SUPPORT)
 endif()
 
 fe_copy_plugin_runtime(HabiCAT3D)
+
+# Precompiled headers to improve build speed.
+target_precompile_headers(HabiCAT3D PRIVATE EngineInclude.h SubSystems/CGALDeclarations.h)
 
 source_group("Source Files" FILES ${MAIN_SOURCE_FILES})
 if(USE_STATIC_RUNTIME)

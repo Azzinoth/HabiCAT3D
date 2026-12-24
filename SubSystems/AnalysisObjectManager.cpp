@@ -466,7 +466,7 @@ void AnalysisObjectManager::LoadResource(std::string FilePath)
 	else if (FileExtension == ".rug")
 	{
 		float Version = CheckRUGFileVersion(FilePath);
-		if (abs(Version - 0.91f) < 0.0001f)
+		if (Version > 0.91f - 0.0001f)
 		{
 			LoadRUGFile_V0_9_1(FilePath);
 			return;
@@ -1892,13 +1892,10 @@ bool AnalysisObjectManager::LoadRUGFile_V0_9_1(std::string FilePath)
 
 	File.read(Buffer32, 4);
 	const float Version = *(float*)Buffer32;
-	if (glm::epsilonNotEqual(Version, APPLICATION_VERSION_FLOAT, 0.0001f))
+	if (Version > APPLICATION_VERSION_FLOAT + 0.0001f)
 	{
-		if (Version - 0.91f > 0.0001f)
-		{
-			LOG.Add(std::string("Can't load file: ") + FilePath + " in function LoadRUGFile_V0_9_1. File was created in unsupported version of the application!");
-			return false;
-		}
+		LOG.Add(std::string("Can't load file: ") + FilePath + " in function LoadRUGFile_V0_9_1. File was created in unsupported version of the application!");
+		return false;
 	}
 
 	File.read(Buffer64, 8);

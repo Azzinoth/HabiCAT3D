@@ -182,6 +182,24 @@ void MainWindowRender()
 	UI.Render();
 }
 
+// Images from different machines should be comparable, so window should not depend on user's layout, screen or input.
+void SetUpWindowForGUITest(int Width, int Height)
+{
+	ImGui::GetIO().IniFilename = nullptr;
+
+	// ImGuiConfigFlags_NoMouse is not enough, some parts of UI use cursor position directly.
+	ImGuiContextHook IgnoreInputHook;
+	IgnoreInputHook.Type = ImGuiContextHookType_NewFramePre;
+	IgnoreInputHook.Callback = [](ImGuiContext* Context, ImGuiContextHook* Hook) { ImGui::GetIO().ClearEventsQueue(); };
+	ImGui::AddContextHook(ImGui::GetCurrentContext(), &IgnoreInputHook);
+
+	// Windows shrinks a window with a title bar if it does not fit on the screen.
+	GLFWwindow* Window = APPLICATION.GetMainWindow()->GetGlfwWindow();
+	glfwSetWindowAttrib(Window, GLFW_DECORATED, GLFW_FALSE);
+	glfwSetWindowPos(Window, 0, 0);
+	glfwSetWindowSize(Window, Width, Height);
+}
+
 GLFWimage ConvertIconToGLFWImage(HICON Icon)
 {
 	ICONINFO IconInfo;
@@ -221,6 +239,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
 	THREAD_POOL.SetConcurrentThreadCount(HowManyToUse);
 
 	bool bIsConsoleModeRequested = false;
+	bool bIsGUITestModeRequested = false;
 	std::vector<CommandLineAction> ParsedCommandActions;
 
 	ParsedCommandActions = APPLICATION.ParseCommandLine(lpCmdLine);
@@ -230,6 +249,11 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
 	if (!ParsedCommandActions.empty() && ParsedCommandActions[0].Action == "console")
 	{
 		bIsConsoleModeRequested = true;
+		ParsedCommandActions.erase(ParsedCommandActions.begin());
+	}
+	else if (!ParsedCommandActions.empty() && ParsedCommandActions[0].Action == "gui_test")
+	{
+		bIsGUITestModeRequested = true;
 		ParsedCommandActions.erase(ParsedCommandActions.begin());
 	}
 
@@ -298,18 +322,23 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
 	}
 	else
 	{
-		ENGINE.InitWindow(1280, 720, "HabiCAT3D");
+		const int WindowWidth = bIsGUITestModeRequested ? 1920 : 1280;
+		const int WindowHeight = bIsGUITestModeRequested ? 1080 : 720;
+		ENGINE.InitWindow(WindowWidth, WindowHeight, "HabiCAT3D");
 		// If I will directly assign result of APPLICATION.AddWindow to UI.MainWindow, then in Release build with full optimization app will crash, because of execution order.
 		FEWindow* MainWindow = APPLICATION.GetMainWindow();
 		ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_DockingEnable;
 		ImGui::GetIO().ConfigWindowsMoveFromTitleBarOnly = true;
+		if (bIsGUITestModeRequested)
+			SetUpWindowForGUITest(WindowWidth, WindowHeight);
 
 		GLFWimage Icon = ConvertIconToGLFWImage(LoadIcon(hInstance, MAKEINTRESOURCE(101)));
 		glfwSetWindowIcon(MainWindow->GetGlfwWindow(), 1, &Icon);
 
 		APPLICATION.GetMainWindow()->SetRenderFunction(MainWindowRender);
 		APPLICATION.GetMainWindow()->AddOnDropCallback(DropCallback);
-		APPLICATION.GetMainWindow()->AddOnMouseButtonCallback(MouseButtonCallback);
+		if (!bIsGUITestModeRequested)
+			APPLICATION.GetMainWindow()->AddOnMouseButtonCallback(MouseButtonCallback);
 		APPLICATION.GetMainWindow()->AddOnResizeCallback(WindowResizeCallback);
 
 		FEEntity* CameraEntity = MAIN_SCENE_MANAGER.GetMainCamera();
@@ -324,10 +353,21 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
 		SCREENSHOT_MANAGER.Init();
 		DEVELOPER_MODE.Initialize();
 		ANNOTATION_MANAGER.Initialize();
-		UPDATE_MANAGER.CheckAsync();
+		if (!bIsGUITestModeRequested)
+			UPDATE_MANAGER.CheckAsync();
 #ifdef HABICAT_MCP_SUPPORT
 		MCP_TOOL_MANAGER.Initialize();
 #endif
+
+		if (bIsGUITestModeRequested)
+		{
+			std::vector<ConsoleJob*> ParsedJobs = CONSOLE_JOB_MANAGER.ConvertCommandAction(ParsedCommandActions);
+			for (size_t i = 0; i < ParsedJobs.size(); i++)
+				CONSOLE_JOB_MANAGER.AddJob(ParsedJobs[i]);
+		}
+
+		// Fonts and docking are set up in the first frames.
+		int FramesBeforeFirstJob = 10;
 
 		while (ENGINE.IsNotTerminated())
 		{
@@ -336,6 +376,20 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
 			ENGINE.BeginFrame();
 			ENGINE.Render();
 			ENGINE.EndFrame();
+
+			if (!bIsGUITestModeRequested || !ENGINE.IsNotTerminated())
+				continue;
+
+			if (FramesBeforeFirstJob > 0)
+			{
+				FramesBeforeFirstJob--;
+				continue;
+			}
+
+			const bool bAllJobsAreDone = !CONSOLE_JOB_MANAGER.HasJobs();
+			CONSOLE_JOB_MANAGER.Update();
+			if (bAllJobsAreDone)
+				APPLICATION.Close();
 		}
 	}
 

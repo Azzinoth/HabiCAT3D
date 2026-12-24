@@ -36,6 +36,7 @@ protected:
 	virtual bool Execute(void* InputData = nullptr, void* OutputData = nullptr) = 0;
 
 	static void OutputConsoleTextWithColor(std::string Text, int R, int G, int B);
+	static void RenderOneFrame();
 public:
 	FEUUID GetID();
 };

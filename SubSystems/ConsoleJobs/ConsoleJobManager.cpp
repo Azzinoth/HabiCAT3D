@@ -22,6 +22,7 @@ ConsoleJobManager::ConsoleJobManager()
 	ConsoleJobsInfo["global_settings"] = GlobalSettingJob::GetInfo();
 	ConsoleJobsInfo["export_layer_as_image"] = ExportLayerAsImageJob::GetInfo();
 	ConsoleJobsInfo["query"] = QueryJob::GetInfo();
+	ConsoleJobsInfo["screenshot"] = ScreenshotJob::GetInfo();
 	ConsoleJobsInfo["exit"] = ExitJob::GetInfo();
 
 	HelpJob::ConsoleJobsInfo = &ConsoleJobsInfo;
@@ -33,6 +34,11 @@ void ConsoleJobManager::AddJob(ConsoleJob* Job)
 {
 	JobsList.push_back(Job);
 	JobsAdded++;
+}
+
+bool ConsoleJobManager::HasJobs() const
+{
+	return !JobsList.empty();
 }
 
 void ConsoleJobManager::ExecuteJob(ConsoleJob* Job)
@@ -123,7 +129,7 @@ void ConsoleJobManager::Update()
 			JobsList.erase(JobsList.begin());
 		}
 	}
-	else
+	else if (APPLICATION.HasConsoleWindow())
 	{
 		std::string NewCommand;
 		std::cout << "Enter command: ";
@@ -243,6 +249,10 @@ std::vector<ConsoleJob*> ConsoleJobManager::ConvertCommandAction(CommandLineActi
 	else if (ActionToParse.Action == "query")
 	{
 		NewJobToAdd = QueryJob::CreateInstance(ActionToParse);
+	}
+	else if (ActionToParse.Action == "screenshot")
+	{
+		NewJobToAdd = ScreenshotJob::CreateInstance(ActionToParse);
 	}
 	else if (ActionToParse.Action == "help")
 	{

@@ -73,7 +73,22 @@ bool FileLoadJob::Execute(void* InputData, void* OutputData)
 
 	std::cout << "File found. Loading file: " << FilePath << std::endl;
 
-	ANALYSIS_OBJECT_MANAGER.LoadResource(FilePath);
+	if (APPLICATION.GetMainWindow() != nullptr)
+	{
+		bool bLoadingFinished = false;
+		WAIT_MODAL_POPUP.OpenPopup("Loading Resource", "Please wait while the resource is being loaded...", [&]() {
+			ANALYSIS_OBJECT_MANAGER.LoadResource(FilePath);
+			bLoadingFinished = true;
+		});
+
+		while (!bLoadingFinished && ENGINE.IsNotTerminated())
+			RenderOneFrame();
+	}
+	else
+	{
+		ANALYSIS_OBJECT_MANAGER.LoadResource(FilePath);
+	}
+
 	AnalysisObject* ActiveObject = ANALYSIS_OBJECT_MANAGER.GetActiveAnalysisObject();
 	if (ActiveObject == nullptr)
 		return false;

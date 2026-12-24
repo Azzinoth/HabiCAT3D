@@ -248,6 +248,14 @@ void ComplexityJob::SetComplexityType(std::string NewValue)
 
 void ComplexityJob::WaitForJitterManager()
 {
+	if (APPLICATION.GetMainWindow() != nullptr)
+	{
+		while (JITTER_MANAGER.GetJitterDoneCount() != JITTER_MANAGER.GetJitterToDoCount() && ENGINE.IsNotTerminated())
+			RenderOneFrame();
+
+		return;
+	}
+
 	timeBeginPeriod(1);
 	while (JITTER_MANAGER.GetJitterDoneCount() != JITTER_MANAGER.GetJitterToDoCount())
 	{

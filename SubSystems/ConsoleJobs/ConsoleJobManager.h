@@ -9,6 +9,7 @@
 #include "GlobalSettingJob.h"
 #include "ExportLayerAsImageJob.h"
 #include "QueryJob.h"
+#include "ScreenshotJob.h"
 using namespace FocalEngine;
 
 class ConsoleJobManager
@@ -17,6 +18,7 @@ public:
 	SINGLETON_PUBLIC_PART(ConsoleJobManager)
 
 	void AddJob(ConsoleJob* Job);
+	bool HasJobs() const;
 	void Update();
 
 	std::vector<ConsoleJob*> ConvertCommandAction(CommandLineAction Action);
