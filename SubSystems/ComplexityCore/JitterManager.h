@@ -517,7 +517,7 @@ private:
 	std::vector<float> Result;
 	std::vector<std::vector<float>> PerJitterResult;
 	bool bShouldKeepPerJitterResult = true;
-	std::vector<int> CorrectValuesCounters;
+	std::vector<unsigned char> CorrectValuesCounters;
 	float FallbackValue = 1.0f;
 	std::function<bool(float Value)> IgnoreValueFunc = nullptr;
 

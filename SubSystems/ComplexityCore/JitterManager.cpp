@@ -188,6 +188,10 @@ void JitterManager::AfterAllCurrentJitterThreadsFinished()
 	}
 	else
 	{
+		delete JITTER_MANAGER.LastUsedGrid;
+		JITTER_MANAGER.LastUsedGrid = nullptr;
+		JITTER_MANAGER.NodesToCalculate.clear();
+
 		OnCalculationsEnd();
 	}
 }
@@ -465,6 +469,7 @@ void JitterManager::OnCalculationsEnd()
 	if (APPLICATION.GetMainWindow() != nullptr)
 		glfwMakeContextCurrent(APPLICATION.GetMainWindow()->GetGlfwWindow());
 
+	std::vector<unsigned char>().swap(JITTER_MANAGER.CorrectValuesCounters);
 	JITTER_MANAGER.IgnoreValueFunc = nullptr;
 	JITTER_MANAGER.FallbackValue = 1.0f;
 	JITTER_MANAGER.TotalJitterIndex = 0;
@@ -492,6 +497,7 @@ void JitterManager::OnCalculationsEnd()
 		if (JITTER_MANAGER.OnCalculationsEndCallbacks[i] != nullptr)
 			JITTER_MANAGER.OnCalculationsEndCallbacks[i](NewLayer);
 	}
+	JITTER_MANAGER.PerJitterResult.clear();
 
 	for (size_t i = 0; i < JITTER_MANAGER.LastUsedJitterSettings.size(); i++)
 	{

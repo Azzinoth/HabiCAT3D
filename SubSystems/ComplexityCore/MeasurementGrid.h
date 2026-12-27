@@ -70,9 +70,9 @@ private:
 
     struct GridUpdateTask
     {
-        int FirstIndex = -1;
-        int SecondIndex = -1;
-        int ThirdIndex = -1;
+        unsigned int FirstIndex : 10;
+        unsigned int SecondIndex : 10;
+        unsigned int ThirdIndex : 10;
         int GeometryElementIndexToAdd = -1;
 
         GridUpdateTask(int FirstIndex, int SecondIndex, int ThirdIndex, int GeometryElementIndexToAdd)

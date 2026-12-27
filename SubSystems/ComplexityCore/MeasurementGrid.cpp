@@ -77,7 +77,7 @@ void MeasurementGrid::Init(FEAABB AABB, const float ResolutionInM)
 		const int MinDimensions = static_cast<int>(AABB.GetLongestAxisLength() / ResolutionInM);
 		Dimensions = MinDimensions + AdditionalDimensions;
 
-		if (Dimensions < 1 || Dimensions > 4096)
+		if (Dimensions < 1 || Dimensions > 1024)
 			return;
 	}
 
@@ -196,7 +196,8 @@ void MeasurementGrid::FillGridWithTrianglesDataThread(void* InputData, void* Out
 	const glm::vec3 GridMax = Data.back().back().back().AABB.GetMax();
 	const CellsBoundsAlongAxes CellsBounds(Data);
 
-	Output->reserve(static_cast<size_t>(Input->LastIndexInArray - Input->FirstIndexInArray + 1));
+	const size_t TriangleCount = static_cast<size_t>(Input->LastIndexInArray - Input->FirstIndexInArray + 1);
+	Output->reserve(TriangleCount + TriangleCount / 2);
 	for (int l = Input->FirstIndexInArray; l <= Input->LastIndexInArray; l++)
 	{
 		FEAABB TriangleAABB = FEAABB(CurrentMeshAnalysisData->Triangles[l]);
@@ -460,7 +461,8 @@ void MeasurementGrid::FillGridWithPointsDataThread(void* InputData, void* Output
 	const glm::vec3 GridMax = Data.back().back().back().AABB.GetMax();
 	const CellsBoundsAlongAxes CellsBounds(Data);
 
-	Output->reserve(static_cast<size_t>(Input->LastIndexInArray - Input->FirstIndexInArray + 1));
+	const size_t PointCount = static_cast<size_t>(Input->LastIndexInArray - Input->FirstIndexInArray + 1);
+	Output->reserve(PointCount + PointCount / 64 + 64);
 	for (int l = Input->FirstIndexInArray; l <= Input->LastIndexInArray; l++)
 	{
 		glm::vec3 CurrentPoint = glm::vec3(CurrentPointCloudAnalysisData->RawPointCloudData[l].X, CurrentPointCloudAnalysisData->RawPointCloudData[l].Y, CurrentPointCloudAnalysisData->RawPointCloudData[l].Z);
@@ -804,7 +806,7 @@ void MeasurementGrid::FillPerPointMeasurementData()
 
 	TIME.BeginTimeStamp("FillMeasurementData");
 
-	std::vector<int> PointDataCount;
+	std::vector<unsigned char> PointDataCount;
 	PerPointMeasurementData.resize(CurrentPointCloudAnalysisData->RawPointCloudData.size());
 	PointDataCount.resize(CurrentPointCloudAnalysisData->RawPointCloudData.size());
 
