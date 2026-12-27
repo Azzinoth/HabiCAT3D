@@ -34,21 +34,23 @@ std::pair<glm::vec3, std::vector<glm::vec3>&> StructuralRoughnessLayerProducer::
 	if (CurrentPointCloudAnalysisData == nullptr)
 		return Result;
 
-	if (Node->PointsInCell.empty())
+	if (Node->PointCount == 0)
 		return Result;
 
 	glm::vec3 Centroid(0.0f);
-	Result.second.reserve(Node->PointsInCell.size());
+	Result.second.reserve(Node->PointCount);
 
-	for (size_t i = 0; i < Node->PointsInCell.size(); i++)
+	for (const ElementRange& Range : Node->PointRangesInCell)
 	{
-		Centroid += glm::vec3(CurrentPointCloudAnalysisData->RawPointCloudData[Node->PointsInCell[i]].X,
-							  CurrentPointCloudAnalysisData->RawPointCloudData[Node->PointsInCell[i]].Y,
-							  CurrentPointCloudAnalysisData->RawPointCloudData[Node->PointsInCell[i]].Z) / static_cast<float>(Node->PointsInCell.size());
+		for (int i = Range.First; i < Range.First + Range.Count; i++)
+		{
+			const glm::vec3 CurrentPoint = glm::vec3(CurrentPointCloudAnalysisData->RawPointCloudData[i].X,
+													 CurrentPointCloudAnalysisData->RawPointCloudData[i].Y,
+													 CurrentPointCloudAnalysisData->RawPointCloudData[i].Z);
 
-		Result.second.push_back(glm::vec3(CurrentPointCloudAnalysisData->RawPointCloudData[Node->PointsInCell[i]].X,
-										  CurrentPointCloudAnalysisData->RawPointCloudData[Node->PointsInCell[i]].Y,
-										  CurrentPointCloudAnalysisData->RawPointCloudData[Node->PointsInCell[i]].Z));
+			Centroid += CurrentPoint / static_cast<float>(Node->PointCount);
+			Result.second.push_back(CurrentPoint);
+		}
 	}
 
 	Result.first = Centroid;
@@ -156,7 +158,7 @@ void StructuralRoughnessLayerProducer::WorkOnNode(GridNode* CurrentNode)
 	// best-fit plane within each grid cell, following the methodology in:
 	// Gu et al. (2024), Methods in Ecology and Evolution, 15(4), 639-646.
 
-	if (CurrentNode->PointsInCell.empty() || CurrentNode->PointsInCell.size() < 3)
+	if (CurrentNode->PointCount < 3)
 		return;
 
 	const std::pair<glm::vec3, std::vector<glm::vec3>&> CellCentroidAndPoints = STRUCTURAL_ROUGHNESS_LAYER_PRODUCER.GetPointsInCell(CurrentNode);
@@ -177,7 +179,7 @@ void StructuralRoughnessLayerProducer::WorkOnNode(GridNode* CurrentNode)
 		SumSquaredDistances += DistanceToPlane * DistanceToPlane;
 	}
 
-	CurrentNode->UserData = std::sqrt(SumSquaredDistances / CurrentNode->PointsInCell.size());
+	CurrentNode->UserData = std::sqrt(SumSquaredDistances / CurrentNode->PointCount);
 }
 
 void StructuralRoughnessLayerProducer::CalculateWithJitterAsync(bool bSmootherResult)

@@ -3,17 +3,38 @@
 #include "../AnalysisObjectManager.h"
 #include "Layers/DataLayer.h"
 
+struct ElementRange
+{
+	int First = 0;
+	int Count = 0;
+};
+
 struct GridNode
 {
     FEAABB AABB;
     std::vector<int> TrianglesInCell;
-	std::vector<int> PointsInCell;
+	// Neighbour points are usually in the same cell, so ranges of them are kept.
+	std::vector<ElementRange> PointRangesInCell;
+	int PointCount = 0;
     glm::vec3 AverageCellNormal = glm::vec3(0.0f);
     glm::vec3 CellTrianglesCentroid = glm::vec3(0.0f);
     double UserData = 0.0;
 
     bool bWasRenderedLastFrame = false;
     bool bSelected = false;
+
+	void AddPoints(int First, int Count)
+	{
+		PointCount += Count;
+		if (!PointRangesInCell.empty() && PointRangesInCell.back().First + PointRangesInCell.back().Count == First)
+		{
+			PointRangesInCell.back().Count += Count;
+		}
+		else
+		{
+			PointRangesInCell.push_back({ First, Count });
+		}
+	}
 };
 
 struct CellTriangle
@@ -51,7 +72,7 @@ struct MeasurementGrid
     int RenderingMode = 0;
 
     bool bFullyLoaded = false;
-    // Fill of the grid only counts triangles or points of each cell in UserData, TrianglesInCell and PointsInCell stay empty.
+    // Fill of the grid only counts triangles or points of each cell in UserData, lists of cells stay empty.
     bool bOnlyCountElements = false;
     bool bShowTrianglesInCells = true;
 

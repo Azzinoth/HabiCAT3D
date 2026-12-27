@@ -691,12 +691,8 @@ void MeasurementGrid::FillCellsWithPointInfo()
 				{
 					for (const GridUpdateTask& Task : *AllOutputTasks[i])
 					{
-						if (SliceToThreadIndex[Task.FirstIndex] != ThreadIndex)
-							continue;
-
-						std::vector<int>& PointsInCell = Data[Task.FirstIndex][Task.SecondIndex][Task.ThirdIndex].PointsInCell;
-						for (int Element = Task.GetFirstElement(); Element <= Task.GetLastElement(); Element++)
-							PointsInCell.push_back(Element);
+						if (SliceToThreadIndex[Task.FirstIndex] == ThreadIndex)
+							Data[Task.FirstIndex][Task.SecondIndex][Task.ThirdIndex].AddPoints(Task.GetFirstElement(), Task.GetLastElement() - Task.GetFirstElement() + 1);
 					}
 				}
 			});
@@ -771,7 +767,7 @@ void MeasurementGrid::FillCellsWithPointInfo()
 					{
 						if (Data[i][j][k].AABB.ContainsPoint(CurrentPoint))
 						{
-							Data[i][j][k].PointsInCell.push_back(l);
+							Data[i][j][k].AddPoints(l, 1);
 							DebugTotalPointsInCells++;
 						}
 					}
@@ -936,7 +932,7 @@ void MeasurementGrid::UpdateLineRepresentation()
 				bool bNeedToRender = false;
 				Data[i][j][k].bWasRenderedLastFrame = false;
 
-				bool bHaveGeometryInCell = ActiveObject->GetType() == DATA_SOURCE_TYPE::MESH ? !Data[i][j][k].TrianglesInCell.empty() : !Data[i][j][k].PointsInCell.empty();
+				bool bHaveGeometryInCell = ActiveObject->GetType() == DATA_SOURCE_TYPE::MESH ? !Data[i][j][k].TrianglesInCell.empty() : Data[i][j][k].PointCount != 0;
 				if ((bHaveGeometryInCell || RenderingMode == 2) && 	RenderingMode != 0)
 					bNeedToRender = true;
 

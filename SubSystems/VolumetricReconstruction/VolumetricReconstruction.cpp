@@ -164,7 +164,7 @@ FETexture* VolumetricReconstruction::Create3DTextureFromPointCloud(FEPointCloud*
 
 	// Each voxel accumulates the number of points that fall inside it - the same
 	// "points in cell" density measure that PointDensityLayerProducer reads from
-	// the measurement grid (GridNode::UserData = PointsInCell.size()).
+	// the measurement grid (GridNode::UserData = number of points in the cell).
 	const size_t VoxelCount = Dimension * Dimension * Dimension;
 	std::vector<uint32_t> DensityCounts(VoxelCount, 0);
 

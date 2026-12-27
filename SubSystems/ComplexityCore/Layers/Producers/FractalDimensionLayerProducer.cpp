@@ -264,7 +264,7 @@ double FractalDimensionLayerProducer::RunOnAllInternalNodesWithData(GridNode* Ou
 		return 0.0;
 
 	if (CurrentType == DATA_SOURCE_TYPE::MESH && OuterNode->TrianglesInCell.empty() ||
-		CurrentType == DATA_SOURCE_TYPE::POINT_CLOUD && OuterNode->PointsInCell.empty())
+		CurrentType == DATA_SOURCE_TYPE::POINT_CLOUD && OuterNode->PointCount == 0)
 		return 0.0;
 
 	// Generate a sequence of box sizes
@@ -279,144 +279,128 @@ double FractalDimensionLayerProducer::RunOnAllInternalNodesWithData(GridNode* Ou
 	std::vector<double> LogCounts;
 	std::vector<int> Counts;
 
-	// Each box is made of eight boxes of the previous size, so one pass over points is enough to count boxes of all sizes.
-	int PointBoxCounts[4] = { 0, 0, 0, 0 };
+	// Each box is made of eight boxes of the previous size, so one pass over triangles or points is enough to count boxes of all sizes.
+	int BoxCounts[4] = { 0, 0, 0, 0 };
+	const int FirstBoxOfSize[4] = { 0, 32768, 36864, 37376 };
+	char OccupiedBoxes[37440] = {};
 	if (CurrentType == DATA_SOURCE_TYPE::POINT_CLOUD)
 	{
-		const int FirstBoxOfSize[4] = { 0, 32768, 36864, 37376 };
-		char OccupiedBoxes[37440] = {};
 		const glm::dvec3 NodeMin = glm::dvec3(OuterNode->AABB.GetMin());
-		for (const int PointIndex : OuterNode->PointsInCell)
+		for (const ElementRange& Range : OuterNode->PointRangesInCell)
 		{
-			const FEPointCloudVertex& CurrentPoint = CurrentPointCloudAnalysisData->RawPointCloudData[PointIndex];
-
-			// A point can occupy only one box; points exactly on the max face of the node AABB belong to the last box.
-			int X = std::clamp(static_cast<int>((CurrentPoint.X - NodeMin.x) / BoxSizes[0]), 0, 31);
-			int Y = std::clamp(static_cast<int>((CurrentPoint.Y - NodeMin.y) / BoxSizes[0]), 0, 31);
-			int Z = std::clamp(static_cast<int>((CurrentPoint.Z - NodeMin.z) / BoxSizes[0]), 0, 31);
-
-			for (int i = 0; i < 4; i++, X /= 2, Y /= 2, Z /= 2)
+			for (int PointIndex = Range.First; PointIndex < Range.First + Range.Count; PointIndex++)
 			{
-				const int Divisions = 32 >> i;
-				char& bOccupied = OccupiedBoxes[FirstBoxOfSize[i] + (X * Divisions + Y) * Divisions + Z];
-				if (bOccupied)
-					break;
+				const FEPointCloudVertex& CurrentPoint = CurrentPointCloudAnalysisData->RawPointCloudData[PointIndex];
 
-				bOccupied = true;
-				PointBoxCounts[i]++;
+				// A point can occupy only one box; points exactly on the max face of the node AABB belong to the last box.
+				int X = std::clamp(static_cast<int>((CurrentPoint.X - NodeMin.x) / BoxSizes[0]), 0, 31);
+				int Y = std::clamp(static_cast<int>((CurrentPoint.Y - NodeMin.y) / BoxSizes[0]), 0, 31);
+				int Z = std::clamp(static_cast<int>((CurrentPoint.Z - NodeMin.z) / BoxSizes[0]), 0, 31);
 
-				if (FunctionWithAdditionalCode != nullptr)
+				for (int i = 0; i < 4; i++, X /= 2, Y /= 2, Z /= 2)
 				{
-					const double BoxSize = BoxSizes[i];
-					glm::vec3 BoxMin(X * BoxSize + NodeMin.x, Y * BoxSize + NodeMin.y, Z * BoxSize + NodeMin.z);
-					glm::vec3 BoxMax((X + 1) * BoxSize + NodeMin.x, (Y + 1) * BoxSize + NodeMin.y, (Z + 1) * BoxSize + NodeMin.z);
-					FunctionWithAdditionalCode(i, FEAABB(BoxMin, BoxMax));
+					const int Divisions = 32 >> i;
+					char& bOccupied = OccupiedBoxes[FirstBoxOfSize[i] + (X * Divisions + Y) * Divisions + Z];
+					if (bOccupied)
+						break;
+
+					bOccupied = true;
+					BoxCounts[i]++;
+
+					if (FunctionWithAdditionalCode != nullptr)
+					{
+						const double BoxSize = BoxSizes[i];
+						glm::vec3 BoxMin(X * BoxSize + NodeMin.x, Y * BoxSize + NodeMin.y, Z * BoxSize + NodeMin.z);
+						glm::vec3 BoxMax((X + 1) * BoxSize + NodeMin.x, (Y + 1) * BoxSize + NodeMin.y, (Z + 1) * BoxSize + NodeMin.z);
+						FunctionWithAdditionalCode(i, FEAABB(BoxMin, BoxMax));
+					}
 				}
 			}
 		}
 	}
-
-	std::vector<std::pair<glm::ivec3, glm::ivec3>> TrianglesBoxRanges(OuterNode->TrianglesInCell.size());
-	for (size_t i = 0; i < BoxSizes.size(); i++)
+	else
 	{
-		double BoxSize = BoxSizes[i];
+		const glm::vec3 NodeMin = OuterNode->AABB.GetMin();
+		// Larger boxes start and end at bounds of the smallest ones.
+		glm::vec3 BoxBounds[33];
+		for (int i = 0; i <= 32; i++)
+			BoxBounds[i] = glm::vec3(i * BoxSizes[0] + NodeMin.x, i * BoxSizes[0] + NodeMin.y, i * BoxSizes[0] + NodeMin.z);
 
-		// Create a 3D grid that covers the entire bounding box
-		int GridX = static_cast<int>(DivisionFactors[i]);
-		int GridY = static_cast<int>(DivisionFactors[i]);
-		int GridZ = static_cast<int>(DivisionFactors[i]);
-
-		int Count = PointBoxCounts[i];
-		std::vector<char> Grid(CurrentType == DATA_SOURCE_TYPE::MESH ? GridX * GridY * GridZ : 0, false);
-
-		size_t ElementCount = CurrentType == DATA_SOURCE_TYPE::MESH ? OuterNode->TrianglesInCell.size() : 0;
-		// Iterate through all triangles.
-		for (size_t j = 0; j < ElementCount; j++)
+		for (const int TriangleIndex : OuterNode->TrianglesInCell)
 		{
-			const std::array<glm::dvec3, 3> CurrentTriangle = CurrentMeshAnalysisData->Triangles[OuterNode->TrianglesInCell[j]];
-
-			if (i == 0)
-			{
-				FEAABB TriangleBBox = FEAABB(CurrentTriangle);
-				const glm::vec3 TriangleMin = TriangleBBox.GetMin() - OuterNode->AABB.GetMin();
-				const glm::vec3 TriangleMax = TriangleBBox.GetMax() - OuterNode->AABB.GetMin();
-				TrianglesBoxRanges[j] = { glm::ivec3(glm::dvec3(TriangleMin) / BoxSize), glm::ivec3(glm::dvec3(TriangleMax) / BoxSize) };
-			}
-
-			// Each box is made of eight boxes of the previous size.
-			int MinGridX = TrianglesBoxRanges[j].first.x / (1 << i);
-			int MinGridY = TrianglesBoxRanges[j].first.y / (1 << i);
-			int MinGridZ = TrianglesBoxRanges[j].first.z / (1 << i);
-			int MaxGridX = TrianglesBoxRanges[j].second.x / (1 << i);
-			int MaxGridY = TrianglesBoxRanges[j].second.y / (1 << i);
-			int MaxGridZ = TrianglesBoxRanges[j].second.z / (1 << i);
-
-			// Boxes outside of the node are not counted.
-			MinGridX = std::max(MinGridX, 0);
-			MinGridY = std::max(MinGridY, 0);
-			MinGridZ = std::max(MinGridZ, 0);
-			MaxGridX = std::min(MaxGridX, GridX - 1);
-			MaxGridY = std::min(MaxGridY, GridY - 1);
-			MaxGridZ = std::min(MaxGridZ, GridZ - 1);
-
-			// Most of triangles touch only boxes that are already counted.
-			bool bAllBoxesAreCounted = true;
-			for (int X = MinGridX; X <= MaxGridX && bAllBoxesAreCounted; ++X)
-			{
-				for (int Y = MinGridY; Y <= MaxGridY && bAllBoxesAreCounted; ++Y)
-				{
-					for (int Z = MinGridZ; Z <= MaxGridZ && bAllBoxesAreCounted; ++Z)
-						bAllBoxesAreCounted = Grid[(X * GridY + Y) * GridZ + Z];
-				}
-			}
-
-			if (bAllBoxesAreCounted)
-				continue;
-
-			// Box that is away from the plane of triangle can not intersect it, so full test is skipped for such box.
-			// Very thin triangles have unreliable normal and are always tested in full.
-			const glm::dvec3 FirstEdge = CurrentTriangle[1] - CurrentTriangle[0];
-			const glm::dvec3 SecondEdge = CurrentTriangle[2] - CurrentTriangle[0];
-			const glm::dvec3 TriangleNormal = glm::cross(FirstEdge, SecondEdge);
-			const bool bCanSkipBoxesAwayFromPlane = glm::dot(TriangleNormal, TriangleNormal) > 1e-8 * glm::dot(FirstEdge, FirstEdge) * glm::dot(SecondEdge, SecondEdge);
+			const std::array<glm::dvec3, 3> CurrentTriangle = CurrentMeshAnalysisData->Triangles[TriangleIndex];
 			const glm::vec3 VerticesInFloat[3] = { glm::vec3(CurrentTriangle[0]), glm::vec3(CurrentTriangle[1]), glm::vec3(CurrentTriangle[2]) };
+			const glm::vec3 TriangleMin = glm::min(glm::min(VerticesInFloat[0], VerticesInFloat[1]), VerticesInFloat[2]) - NodeMin;
+			const glm::vec3 TriangleMax = glm::max(glm::max(VerticesInFloat[0], VerticesInFloat[1]), VerticesInFloat[2]) - NodeMin;
+			// Boxes outside of the node are not counted.
+			const glm::ivec3 FirstBox = glm::max(glm::ivec3(glm::dvec3(TriangleMin) / BoxSizes[0]), 0);
+			const glm::ivec3 LastBox = glm::min(glm::ivec3(glm::dvec3(TriangleMax) / BoxSizes[0]), 31);
 
-			// Box is also skipped when it is outside of triangle outline, looking along the axis that is closest to triangle normal.
-			// For each edge: direction across the edge in that view, and range that triangle takes along this direction, from first vertex.
-			const glm::dvec3 AbsoluteNormal = glm::abs(TriangleNormal);
-			const int ViewAxis = AbsoluteNormal.x >= AbsoluteNormal.y && AbsoluteNormal.x >= AbsoluteNormal.z ? 0 : (AbsoluteNormal.y >= AbsoluteNormal.z ? 1 : 2);
-			const int FirstViewAxis = (ViewAxis + 1) % 3;
-			const int SecondViewAxis = (ViewAxis + 2) % 3;
-			glm::dvec2 AcrossEdge[3];
-			double TriangleMinAcrossEdge[3];
-			double TriangleMaxAcrossEdge[3];
-			for (int Edge = 0; Edge < 3; Edge++)
+			for (int i = 0; i < 4; i++)
 			{
-				const glm::dvec3 EdgeVector = CurrentTriangle[(Edge + 1) % 3] - CurrentTriangle[Edge];
-				AcrossEdge[Edge] = glm::dvec2(-EdgeVector[SecondViewAxis], EdgeVector[FirstViewAxis]);
+				const int Divisions = 32 >> i;
+				char* Grid = OccupiedBoxes + FirstBoxOfSize[i];
+				const glm::ivec3 MinGrid = FirstBox >> i;
+				const glm::ivec3 MaxGrid = LastBox >> i;
 
-				TriangleMinAcrossEdge[Edge] = 0.0;
-				TriangleMaxAcrossEdge[Edge] = 0.0;
-				for (int Vertex = 1; Vertex < 3; Vertex++)
+				// Most of triangles touch only boxes that are already counted.
+				bool bAllBoxesAreCounted = true;
+				for (int X = MinGrid.x; X <= MaxGrid.x && bAllBoxesAreCounted; ++X)
 				{
-					const glm::dvec3 FromFirstVertex = CurrentTriangle[Vertex] - CurrentTriangle[0];
-					const double VertexPosition = AcrossEdge[Edge].x * FromFirstVertex[FirstViewAxis] + AcrossEdge[Edge].y * FromFirstVertex[SecondViewAxis];
-					TriangleMinAcrossEdge[Edge] = std::min(TriangleMinAcrossEdge[Edge], VertexPosition);
-					TriangleMaxAcrossEdge[Edge] = std::max(TriangleMaxAcrossEdge[Edge], VertexPosition);
-				}
-			}
-
-			for (int X = MinGridX; X <= MaxGridX; ++X)
-			{
-				for (int Y = MinGridY; Y <= MaxGridY; ++Y)
-				{
-					for (int Z = MinGridZ; Z <= MaxGridZ; ++Z)
+					for (int Y = MinGrid.y; Y <= MaxGrid.y && bAllBoxesAreCounted; ++Y)
 					{
-						const int BoxIndex = (X * GridY + Y) * GridZ + Z;
-						if (!Grid[BoxIndex])
+						for (int Z = MinGrid.z; Z <= MaxGrid.z && bAllBoxesAreCounted; ++Z)
+							bAllBoxesAreCounted = Grid[(X * Divisions + Y) * Divisions + Z];
+					}
+				}
+
+				if (bAllBoxesAreCounted)
+					continue;
+
+				// Box that is away from the plane of triangle can not intersect it, so full test is skipped for such box.
+				// Very thin triangles have unreliable normal and are always tested in full.
+				const glm::dvec3 FirstEdge = CurrentTriangle[1] - CurrentTriangle[0];
+				const glm::dvec3 SecondEdge = CurrentTriangle[2] - CurrentTriangle[0];
+				const glm::dvec3 TriangleNormal = glm::cross(FirstEdge, SecondEdge);
+				const bool bCanSkipBoxesAwayFromPlane = glm::dot(TriangleNormal, TriangleNormal) > 1e-8 * glm::dot(FirstEdge, FirstEdge) * glm::dot(SecondEdge, SecondEdge);
+
+				// Box is also skipped when it is outside of triangle outline, looking along the axis that is closest to triangle normal.
+				// For each edge: direction across the edge in that view, and range that triangle takes along this direction, from first vertex.
+				const glm::dvec3 AbsoluteNormal = glm::abs(TriangleNormal);
+				const int ViewAxis = AbsoluteNormal.x >= AbsoluteNormal.y && AbsoluteNormal.x >= AbsoluteNormal.z ? 0 : (AbsoluteNormal.y >= AbsoluteNormal.z ? 1 : 2);
+				const int FirstViewAxis = (ViewAxis + 1) % 3;
+				const int SecondViewAxis = (ViewAxis + 2) % 3;
+				glm::dvec2 AcrossEdge[3];
+				double TriangleMinAcrossEdge[3];
+				double TriangleMaxAcrossEdge[3];
+				for (int Edge = 0; Edge < 3; Edge++)
+				{
+					const glm::dvec3 EdgeVector = CurrentTriangle[(Edge + 1) % 3] - CurrentTriangle[Edge];
+					AcrossEdge[Edge] = glm::dvec2(-EdgeVector[SecondViewAxis], EdgeVector[FirstViewAxis]);
+
+					TriangleMinAcrossEdge[Edge] = 0.0;
+					TriangleMaxAcrossEdge[Edge] = 0.0;
+					for (int Vertex = 1; Vertex < 3; Vertex++)
+					{
+						const glm::dvec3 FromFirstVertex = CurrentTriangle[Vertex] - CurrentTriangle[0];
+						const double VertexPosition = AcrossEdge[Edge].x * FromFirstVertex[FirstViewAxis] + AcrossEdge[Edge].y * FromFirstVertex[SecondViewAxis];
+						TriangleMinAcrossEdge[Edge] = std::min(TriangleMinAcrossEdge[Edge], VertexPosition);
+						TriangleMaxAcrossEdge[Edge] = std::max(TriangleMaxAcrossEdge[Edge], VertexPosition);
+					}
+				}
+
+				for (int X = MinGrid.x; X <= MaxGrid.x; ++X)
+				{
+					for (int Y = MinGrid.y; Y <= MaxGrid.y; ++Y)
+					{
+						for (int Z = MinGrid.z; Z <= MaxGrid.z; ++Z)
 						{
-							glm::vec3 BoxMin(X * BoxSize + OuterNode->AABB.GetMin()[0], Y * BoxSize + OuterNode->AABB.GetMin()[1], Z * BoxSize + OuterNode->AABB.GetMin()[2]);
-							glm::vec3 BoxMax((X + 1) * BoxSize + OuterNode->AABB.GetMin()[0], (Y + 1) * BoxSize + OuterNode->AABB.GetMin()[1], (Z + 1) * BoxSize + OuterNode->AABB.GetMin()[2]);
+							char& bOccupied = Grid[(X * Divisions + Y) * Divisions + Z];
+							if (bOccupied)
+								continue;
+
+							const glm::vec3 BoxMin(BoxBounds[X << i].x, BoxBounds[Y << i].y, BoxBounds[Z << i].z);
+							const glm::vec3 BoxMax(BoxBounds[(X + 1) << i].x, BoxBounds[(Y + 1) << i].y, BoxBounds[(Z + 1) << i].z);
 							if (bCanSkipBoxesAwayFromPlane)
 							{
 								const glm::dvec3 BoxCenter = (glm::dvec3(BoxMin) + glm::dvec3(BoxMax)) * 0.5;
@@ -439,29 +423,29 @@ double FractalDimensionLayerProducer::RunOnAllInternalNodesWithData(GridNode* Ou
 							}
 
 							FEAABB Box(BoxMin, BoxMax);
+							if (!GEOMETRY.IsAABBIntersectTriangle(Box, CurrentTriangle))
+								continue;
 
-							if (GEOMETRY.IsAABBIntersectTriangle(Box, CurrentTriangle))
-							{
-								Grid[BoxIndex] = true;
-								Count++;
+							bOccupied = true;
+							BoxCounts[i]++;
 
-								if (FunctionWithAdditionalCode != nullptr)
-								{
-									// If the user has provided a function to run on each box, we run it here.
-									// This is useful for debugging purposes.
-									FunctionWithAdditionalCode(static_cast<int>(i), Box);
-								}
-							}
+							// If the user has provided a function to run on each box, we run it here.
+							// This is useful for debugging purposes.
+							if (FunctionWithAdditionalCode != nullptr)
+								FunctionWithAdditionalCode(i, Box);
 						}
 					}
 				}
 			}
 		}
+	}
 
+	for (size_t i = 0; i < BoxSizes.size(); i++)
+	{
 		// Store the logarithm values for linear regression.
-		LogInverseSizes.push_back(std::log10(1.0 / BoxSize));
-		Counts.push_back(Count);
-		LogCounts.push_back(std::log10(static_cast<double>(Count)));
+		LogInverseSizes.push_back(std::log10(1.0 / BoxSizes[i]));
+		Counts.push_back(BoxCounts[i]);
+		LogCounts.push_back(std::log10(static_cast<double>(BoxCounts[i])));
 	}
 
 	// Perform linear regression to estimate the fractal dimension.
