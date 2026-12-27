@@ -21,14 +21,9 @@ void PointDensityLayerProducer::CalculateWithJitterAsync(bool bSmootherResult)
 	bWaitForJitterResult = true;
 	uint64_t StartTime = TIME.GetTimeStamp(FE_TIME_RESOLUTION_NANOSECONDS);
 
-	auto WorkOnNode = [&](GridNode* CurrentNode) {
-		if (CurrentNode->PointsInCell.empty())
-			return;
-
-		CurrentNode->UserData = static_cast<double>(CurrentNode->PointsInCell.size());
-	};
-
-	JITTER_MANAGER.CalculateWithGridJitterAsync(WorkOnNode, bSmootherResult);
+	// Value of a cell is number of its points, grid counts them itself.
+	auto WorkOnNode = [](GridNode* CurrentNode) {};
+	JITTER_MANAGER.CalculateWithGridJitterAsync(WorkOnNode, bSmootherResult, false, true);
 }
 
 void PointDensityLayerProducer::OnJitterCalculationsEnd(DataLayer* NewLayer)

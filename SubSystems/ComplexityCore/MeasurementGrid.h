@@ -34,6 +34,8 @@ struct MeasurementGrid
     int RenderingMode = 0;
 
     bool bFullyLoaded = false;
+    // Fill of the grid only counts points of each cell in UserData, PointsInCell stays empty.
+    bool bOnlyCountPoints = false;
     bool bShowTrianglesInCells = true;
 
     MeasurementGrid();

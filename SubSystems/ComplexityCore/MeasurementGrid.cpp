@@ -481,7 +481,16 @@ void MeasurementGrid::FillGridWithPointsDataThread(void* InputData, void* Output
 	const CellsBoundsAlongAxes CellsBounds(Data);
 
 	const size_t PointCount = static_cast<size_t>(Input->LastIndexInArray - Input->FirstIndexInArray + 1);
-	if (Output != nullptr)
+	const bool bCountPoints = Output != nullptr && bOnlyCountPoints;
+	GridNode* LastCountedCell = nullptr;
+	double CountedPoints = 0.0;
+	auto AddCountedPoints = [&]() {
+		if (LastCountedCell != nullptr)
+			std::atomic_ref<double>(LastCountedCell->UserData).fetch_add(CountedPoints, std::memory_order_relaxed);
+		CountedPoints = 0.0;
+	};
+
+	if (Output != nullptr && !bCountPoints)
 		Output->reserve(PointCount + PointCount / 64 + 64);
 
 	for (int l = Input->FirstIndexInArray; l <= Input->LastIndexInArray; l++)
@@ -538,7 +547,17 @@ void MeasurementGrid::FillGridWithPointsDataThread(void* InputData, void* Output
 					if (CurrentPoint.z < CellsBounds.MinZ[k] || CurrentPoint.z > CellsBounds.MaxZ[k])
 						continue;
 
-					if (Output != nullptr)
+					if (bCountPoints)
+					{
+						// Neighbour points are usually in the same cell, so they are added to it together.
+						if (LastCountedCell != &Data[i][j][k])
+						{
+							AddCountedPoints();
+							LastCountedCell = &Data[i][j][k];
+						}
+						CountedPoints++;
+					}
+					else if (Output != nullptr)
 					{
 						Output->push_back(GridUpdateTask(static_cast<int>(i), static_cast<int>(j), static_cast<int>(k), l));
 					}
@@ -554,6 +573,9 @@ void MeasurementGrid::FillGridWithPointsDataThread(void* InputData, void* Output
 		if (CellsWithPoint > 0)
 			PerPointMeasurementData[l] = SumOfCellValues / CellsWithPoint;
 	}
+
+	if (bCountPoints)
+		AddCountedPoints();
 }
 
 void MeasurementGrid::FillCellsWithPointInfo()

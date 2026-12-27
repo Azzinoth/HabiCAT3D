@@ -196,7 +196,7 @@ void JitterManager::AfterAllCurrentJitterThreadsFinished()
 	}
 }
 
-void JitterManager::CalculateWithGridJitterAsync(std::function<void(GridNode* CurrentNode)> Func, bool bSmootherResult, bool bKeepPerJitterResult)
+void JitterManager::CalculateWithGridJitterAsync(std::function<void(GridNode* CurrentNode)> Func, bool bSmootherResult, bool bKeepPerJitterResult, bool bOnlyCountPoints)
 {
 	if (Func == nullptr)
 		return;
@@ -204,6 +204,7 @@ void JitterManager::CalculateWithGridJitterAsync(std::function<void(GridNode* Cu
 	OnCalculationsStart();
 	CurrentFunc = Func;
 	bShouldKeepPerJitterResult = bKeepPerJitterResult;
+	this->bOnlyCountPoints = bOnlyCountPoints;
 
 	if (TetrahedronJitterOrientationsOptions.find(CurrentJitterVectorSetName) == TetrahedronJitterOrientationsOptions.end())
 		CurrentJitterVectorSetName = "55";
@@ -298,6 +299,7 @@ void JitterManager::RunNextJitter()
 
 	MeasurementGrid* Grid = new MeasurementGrid();
 	JITTER_MANAGER.LastUsedGrid = Grid;
+	Grid->bOnlyCountPoints = bOnlyCountPoints;
 
 	FEAABB FinalAABB = JITTER_MANAGER.GetAABBForJitteredGrid(&LastUsedJitterSettings[CurrentJitterIndex], JITTER_MANAGER.GetResolutionInM());
 	Grid->Init(FinalAABB, JITTER_MANAGER.GetResolutionInM());
