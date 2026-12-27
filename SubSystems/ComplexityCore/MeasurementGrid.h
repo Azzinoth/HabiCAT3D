@@ -26,9 +26,6 @@ struct MeasurementGrid
     float TimeTakenToGenerateInMS = 0.0f;
     float TimeTakenFillCellsWithTriangleInfo = 0.0f;
     float TimeTakenToCalculate = 0.0f;
-    float TimeTakenToFillMeasurementData = 0.0f;
-    std::vector<float> PerTriangleMeasurementData;
-    std::vector<float> PerPointMeasurementData;
     int DebugTotalTrianglesInCells = 0;
 	int DebugTotalPointsInCells = 0;
     int RenderingMode = 0;
@@ -48,7 +45,9 @@ struct MeasurementGrid
     void MouseClick(double MouseX, double MouseY, glm::mat4 TransformMat = glm::identity<glm::mat4>());
 	void ClearSelection();
 
-    void FillMeasurementData();
+    // Calculates values of all triangles or points in threads and gives them to Func in blocks.
+    void RunOnElementValues(const std::function<void(size_t FirstIndex, const std::vector<float>& Values)>& Func);
+    size_t GetElementCount();
 
     void RunOnAllNodes(std::function<void(GridNode* CurrentNode)> Func);
 
@@ -64,30 +63,32 @@ private:
 
 	FEEntity* GridLinesEntity = nullptr;
 
-    void FillPerTriangleMeasurementData();
-    void FillPerPointMeasurementData();
-
     struct GridThreadData
     {
         int FirstIndexInArray;
         int LastIndexInArray;
+        float* ElementValues = nullptr;
     };
 
+    // Neighbour elements are usually in the same cell, so one task can add up to eight of them.
     struct GridUpdateTask
     {
-        unsigned int FirstIndex : 10;
-        unsigned int SecondIndex : 10;
-        unsigned int ThirdIndex : 10;
-        int GeometryElementIndexToAdd = -1;
+        uint64_t FirstIndex : 10;
+        uint64_t SecondIndex : 10;
+        uint64_t ThirdIndex : 10;
+        uint64_t FirstElementIndex : 31;
+        uint64_t AdditionalElementCount : 3;
 
-        GridUpdateTask(int FirstIndex, int SecondIndex, int ThirdIndex, int GeometryElementIndexToAdd)
-            : FirstIndex(FirstIndex), SecondIndex(SecondIndex), ThirdIndex(ThirdIndex), GeometryElementIndexToAdd(GeometryElementIndexToAdd) {}
+        int GetFirstElement() const { return static_cast<int>(FirstElementIndex); }
+        int GetLastElement() const { return static_cast<int>(FirstElementIndex + AdditionalElementCount); }
     };
+    static void AddElementToTasks(std::vector<GridUpdateTask>& Tasks, size_t FirstIndex, size_t SecondIndex, size_t ThirdIndex, int ElementIndex);
 
     // Cells of each triangle, triangles are in ascending order. One list per thread that filled the grid.
     std::vector<std::vector<GridUpdateTask>> TriangleTasks;
 
     void FillGridWithTrianglesDataThread(void* InputData, void* OutputData);
+    void CalculateTriangleValues(const GridThreadData& TriangleRange);
 	void FillGridWithPointsDataThread(void* InputData, void* OutputData);
 
 	void InternalSetSelectedCell(glm::vec3 NewSelectedCell);

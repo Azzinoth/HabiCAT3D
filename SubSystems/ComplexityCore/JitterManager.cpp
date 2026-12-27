@@ -174,7 +174,6 @@ void JitterManager::AfterAllCurrentJitterThreadsFinished()
 {
 	JITTER_MANAGER.JitterDoneCount++;
 	JITTER_MANAGER.LastFinishedJitterTime = TIME.GetTimeStamp(FE_TIME_RESOLUTION_NANOSECONDS);
-	JITTER_MANAGER.LastUsedGrid->FillMeasurementData();
 	JITTER_MANAGER.LastUsedGrid->bFullyLoaded = true;
 	JITTER_MANAGER.MoveResultDataFromGrid(JITTER_MANAGER.LastUsedGrid);
 
@@ -358,7 +357,6 @@ void JitterManager::RunCalculationOnGridAsync(void* InputData, void* OutputData)
 	Output->RunOnAllNodes(JITTER_MANAGER.CurrentFunc);
 	Output->TimeTakenToCalculate = static_cast<float>(TIME.EndTimeStamp("Calculate CurrentFunc"));
 
-	Output->FillMeasurementData();
 	Output->bFullyLoaded = true;
 }
 
@@ -383,37 +381,31 @@ void JitterManager::AfterCalculationFinishGridCallback(void* OutputData)
 
 void JitterManager::MoveResultDataFromGrid(MeasurementGrid* Grid)
 {
-	std::vector<float>& DataToUse = Grid->IsInTriangleMode() ? Grid->PerTriangleMeasurementData : Grid->PerPointMeasurementData;
-	if (Grid == nullptr || DataToUse.empty())
+	const size_t ElementCount = Grid == nullptr ? 0 : Grid->GetElementCount();
+	if (ElementCount == 0)
 		return;
 
 	if (bShouldKeepPerJitterResult)
-		PerJitterResult.push_back(std::vector<float>(DataToUse.size()));
+		PerJitterResult.push_back(std::vector<float>(ElementCount));
 
-	if (Result.size() != DataToUse.size())
-		Result.resize(DataToUse.size());
-
-	if (CorrectValuesCounters.empty())
-	{
-		CorrectValuesCounters.resize(DataToUse.size());
-		std::fill(CorrectValuesCounters.begin(), CorrectValuesCounters.end(), 0);
-	}
+	Result.resize(ElementCount);
+	CorrectValuesCounters.resize(ElementCount);
 
 	const bool bLastJitter = JITTER_MANAGER.JitterDoneCount >= JITTER_MANAGER.JitterToDoCount;
-	RunOnRangesInThreads(Result.size(), [&](size_t FirstIndex, size_t EndIndex) {
-		for (size_t i = FirstIndex; i < EndIndex; i++)
+	Grid->RunOnElementValues([&](size_t FirstIndex, const std::vector<float>& Values) {
+		for (size_t j = 0; j < Values.size(); j++)
 		{
-			if (isnan(DataToUse[i]))
-				DataToUse[i] = FallbackValue;
+			const size_t i = FirstIndex + j;
+			const float Value = isnan(Values[j]) ? FallbackValue : Values[j];
 
 			// We will save all results. Even if they are not correct.
 			if (bShouldKeepPerJitterResult)
-				PerJitterResult.back()[i] = DataToUse[i];
+				PerJitterResult.back()[i] = Value;
 
 			// And if user defined function is not nullptr, we will check if we should ignore this value.
-			if (IgnoreValueFunc == nullptr || !IgnoreValueFunc(DataToUse[i]))
+			if (IgnoreValueFunc == nullptr || !IgnoreValueFunc(Value))
 			{
-				Result[i] += DataToUse[i];
+				Result[i] += Value;
 				CorrectValuesCounters[i]++;
 			}
 
@@ -614,7 +606,6 @@ void JitterManager::RunCalculationOnEntireObject(MeasurementGrid* ResultGrid)
 	ResultGrid->RunOnAllNodes(JITTER_MANAGER.CurrentFunc);
 	ResultGrid->TimeTakenToCalculate = static_cast<float>(TIME.EndTimeStamp("Calculate CurrentFunc"));
 
-	ResultGrid->FillMeasurementData();
 	ResultGrid->bFullyLoaded = true;
 }
 
