@@ -37,25 +37,19 @@ MeshAnalysisData* AnalysisObjectManager::ExtractAdditionalGeometryData(std::vect
 {
 	MeshAnalysisData* Result = new MeshAnalysisData();
 	const size_t TriangleCount = Indices.size() / 3;
-	Result->TrianglesArea.reserve(TriangleCount);
+	Result->TrianglesArea.resize(TriangleCount);
 
-	std::vector<glm::dvec3> Triangle;
-	Triangle.resize(3);
+	auto GetVertex = [&](const int VertexIndex) {
+		return glm::dvec3(Vertices[VertexIndex * 3], Vertices[VertexIndex * 3 + 1], Vertices[VertexIndex * 3 + 2]);
+	};
 
-	for (size_t i = 0; i < Indices.size(); i += 3)
-	{
-		int VertexPosition = Indices[i] * 3;
-		Triangle[0] = glm::dvec3(Vertices[VertexPosition], Vertices[VertexPosition + 1], Vertices[VertexPosition + 2]);
+	RunOnRangesInThreads(TriangleCount, [&](size_t FirstIndex, size_t EndIndex) {
+		for (size_t i = FirstIndex; i < EndIndex; i++)
+			Result->TrianglesArea[i] = GEOMETRY.CalculateTriangleArea(GetVertex(Indices[i * 3]), GetVertex(Indices[i * 3 + 1]), GetVertex(Indices[i * 3 + 2]));
+	});
 
-		VertexPosition = Indices[i + 1] * 3;
-		Triangle[1] = glm::dvec3(Vertices[VertexPosition], Vertices[VertexPosition + 1], Vertices[VertexPosition + 2]);
-
-		VertexPosition = Indices[i + 2] * 3;
-		Triangle[2] = glm::dvec3(Vertices[VertexPosition], Vertices[VertexPosition + 1], Vertices[VertexPosition + 2]);
-
-		Result->TrianglesArea.push_back(GEOMETRY.CalculateTriangleArea(Triangle[0], Triangle[1], Triangle[2]));
-		Result->TotalArea += Result->TrianglesArea.back();
-	}
+	for (const double Area : Result->TrianglesArea)
+		Result->TotalArea += Area;
 
 	Result->AABB = FEAABB(Vertices.data(), static_cast<int>(Vertices.size()));
 
@@ -122,7 +116,6 @@ AnalysisObject* AnalysisObjectManager::ImportOBJ(const char* FilePath, bool bFor
 
 	if (FirstObject != nullptr)
 	{
-		FirstObject->ClearRawData();
 		if (!APPLICATION.HasConsoleWindow())
 		{
 			LoadedMesh = RESOURCE_MANAGER.RawDataToMesh(FirstObject->FVerC.data(), int(FirstObject->FVerC.size()),
@@ -553,20 +546,22 @@ void AnalysisObjectManager::LoadResource(std::string FilePath)
 
 		// The centered coordinates are truncated to float because point cloud on GPU uses floats.
 		std::vector<FEPointCloudVertex> Vertices(PointCount);
-		for (size_t i = 0; i < PointCount; i++)
-		{
-			Vertices[i].X = static_cast<float>(LoadedData->Positions[i * 3] - Center.x);
-			Vertices[i].Y = static_cast<float>(LoadedData->Positions[i * 3 + 1] - Center.y);
-			Vertices[i].Z = static_cast<float>(LoadedData->Positions[i * 3 + 2] - Center.z);
-
-			// Same conversion as LASPlugin uses on import.
-			if (!LoadedData->Colors.empty())
+		RunOnRangesInThreads(PointCount, [&](size_t FirstIndex, size_t EndIndex) {
+			for (size_t i = FirstIndex; i < EndIndex; i++)
 			{
-				Vertices[i].R = static_cast<unsigned char>(LoadedData->Colors[i * 3] / float(1 << 16) * 255);
-				Vertices[i].G = static_cast<unsigned char>(LoadedData->Colors[i * 3 + 1] / float(1 << 16) * 255);
-				Vertices[i].B = static_cast<unsigned char>(LoadedData->Colors[i * 3 + 2] / float(1 << 16) * 255);
+				Vertices[i].X = static_cast<float>(LoadedData->Positions[i * 3] - Center.x);
+				Vertices[i].Y = static_cast<float>(LoadedData->Positions[i * 3 + 1] - Center.y);
+				Vertices[i].Z = static_cast<float>(LoadedData->Positions[i * 3 + 2] - Center.z);
+
+				// Same conversion as LASPlugin uses on import.
+				if (!LoadedData->Colors.empty())
+				{
+					Vertices[i].R = static_cast<unsigned char>(LoadedData->Colors[i * 3] / float(1 << 16) * 255);
+					Vertices[i].G = static_cast<unsigned char>(LoadedData->Colors[i * 3 + 1] / float(1 << 16) * 255);
+					Vertices[i].B = static_cast<unsigned char>(LoadedData->Colors[i * 3 + 2] / float(1 << 16) * 255);
+				}
 			}
-		}
+		});
 
 		LASPlugin->ReleaseLastLoadedData();
 

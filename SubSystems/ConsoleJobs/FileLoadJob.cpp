@@ -98,8 +98,6 @@ bool FileLoadJob::Execute(void* InputData, void* OutputData)
 		MeshAnalysisData* CurrentMeshAnalysisData = ActiveObject->GetMeshAnalysisData();
 		if (CurrentMeshAnalysisData == nullptr)
 			return false;
-
-		CurrentMeshAnalysisData->UpdateAverageNormal();
 	}
 	else if (ActiveObject->GetType() == DATA_SOURCE_TYPE::POINT_CLOUD)
 	{
