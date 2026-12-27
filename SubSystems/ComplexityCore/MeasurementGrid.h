@@ -34,8 +34,8 @@ struct MeasurementGrid
     int RenderingMode = 0;
 
     bool bFullyLoaded = false;
-    // Fill of the grid only counts points of each cell in UserData, PointsInCell stays empty.
-    bool bOnlyCountPoints = false;
+    // Fill of the grid only counts triangles or points of each cell in UserData, TrianglesInCell and PointsInCell stay empty.
+    bool bOnlyCountElements = false;
     bool bShowTrianglesInCells = true;
 
     MeasurementGrid();
@@ -83,6 +83,9 @@ private:
         GridUpdateTask(int FirstIndex, int SecondIndex, int ThirdIndex, int GeometryElementIndexToAdd)
             : FirstIndex(FirstIndex), SecondIndex(SecondIndex), ThirdIndex(ThirdIndex), GeometryElementIndexToAdd(GeometryElementIndexToAdd) {}
     };
+
+    // Cells of each triangle, triangles are in ascending order. One list per thread that filled the grid.
+    std::vector<std::vector<GridUpdateTask>> TriangleTasks;
 
     void FillGridWithTrianglesDataThread(void* InputData, void* OutputData);
 	void FillGridWithPointsDataThread(void* InputData, void* OutputData);

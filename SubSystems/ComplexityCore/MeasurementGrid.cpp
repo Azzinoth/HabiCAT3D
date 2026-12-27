@@ -197,6 +197,32 @@ struct CellsBoundsAlongAxes
 	}
 };
 
+// Counts elements of cells in their UserData. Neighbour elements are usually in the same cell, so they are added to it together.
+struct CellElementCounter
+{
+	GridNode* LastCell = nullptr;
+	double CountedElements = 0.0;
+
+	~CellElementCounter() { AddToLastCell(); }
+
+	void AddToLastCell()
+	{
+		if (LastCell != nullptr)
+			std::atomic_ref<double>(LastCell->UserData).fetch_add(CountedElements, std::memory_order_relaxed);
+		CountedElements = 0.0;
+	}
+
+	void Count(GridNode& Cell)
+	{
+		if (LastCell != &Cell)
+		{
+			AddToLastCell();
+			LastCell = &Cell;
+		}
+		CountedElements++;
+	}
+};
+
 void MeasurementGrid::FillGridWithTrianglesDataThread(void* InputData, void* OutputData)
 {
 	AnalysisObject* ActiveObject = ANALYSIS_OBJECT_MANAGER.GetActiveAnalysisObject();
@@ -216,7 +242,9 @@ void MeasurementGrid::FillGridWithTrianglesDataThread(void* InputData, void* Out
 	const CellsBoundsAlongAxes CellsBounds(Data);
 
 	const size_t TriangleCount = static_cast<size_t>(Input->LastIndexInArray - Input->FirstIndexInArray + 1);
-	Output->reserve(TriangleCount + TriangleCount / 2);
+	CellElementCounter Counter;
+	std::vector<GridUpdateTask> Tasks;
+	Tasks.reserve(TriangleCount + TriangleCount / 2);
 	for (int l = Input->FirstIndexInArray; l <= Input->LastIndexInArray; l++)
 	{
 		const std::array<glm::dvec3, 3> CurrentTriangle = CurrentMeshAnalysisData->Triangles[l];
@@ -279,11 +307,17 @@ void MeasurementGrid::FillGridWithTrianglesDataThread(void* InputData, void* Out
 						continue;
 
 					if (GEOMETRY.IsAABBIntersectTriangle(Data[i][j][k].AABB, CurrentTriangle))
-						Output->push_back(GridUpdateTask(static_cast<int>(i), static_cast<int>(j), static_cast<int>(k), l));
+					{
+						Tasks.push_back(GridUpdateTask(static_cast<int>(i), static_cast<int>(j), static_cast<int>(k), l));
+						if (bOnlyCountElements)
+							Counter.Count(Data[i][j][k]);
+					}
 				}
 			}
 		}
 	}
+
+	*Output = std::move(Tasks);
 }
 
 void MeasurementGrid::FillCellsWithTriangleInfo()
@@ -311,7 +345,7 @@ void MeasurementGrid::FillCellsWithTriangleInfo()
 
 		std::vector<FEUUID> ThreadIDs;
 		std::vector<GridThreadData*> ThreadData;
-		std::vector<std::vector<GridUpdateTask>*> AllOutputTasks;
+		TriangleTasks.resize(LocalThreadCount);
 
 		for (int i = 0; i < LocalThreadCount; i++)
 		{
@@ -327,8 +361,7 @@ void MeasurementGrid::FillCellsWithTriangleInfo()
 			else
 				NewThreadData->LastIndexInArray = (i + 1) * NumberOfTrianglesPerThread;
 
-			std::vector<GridUpdateTask>* OutputTasks = new std::vector<GridUpdateTask>();
-			AllOutputTasks.push_back(OutputTasks);
+			std::vector<GridUpdateTask>* OutputTasks = &TriangleTasks[i];
 
 			ThreadIDs.push_back(THREAD_POOL.CreateLightThread());
 			THREAD_POOL.ExecuteLightThread(ThreadIDs.back(), [=]() {
@@ -357,13 +390,13 @@ void MeasurementGrid::FillCellsWithTriangleInfo()
 			SliceToThreadIndex[i] = static_cast<int>(i % LocalThreadCount);
 
 		std::vector<FEUUID> MergeThreadIDs;
-		for (int ThreadIndex = 0; ThreadIndex < LocalThreadCount; ThreadIndex++)
+		for (int ThreadIndex = 0; ThreadIndex < LocalThreadCount && !bOnlyCountElements; ThreadIndex++)
 		{
 			MergeThreadIDs.push_back(THREAD_POOL.CreateLightThread());
 			THREAD_POOL.ExecuteLightThread(MergeThreadIDs.back(), [&, ThreadIndex]() {
-				for (size_t i = 0; i < AllOutputTasks.size(); i++)
+				for (size_t i = 0; i < TriangleTasks.size(); i++)
 				{
-					for (const GridUpdateTask& Task : *AllOutputTasks[i])
+					for (const GridUpdateTask& Task : TriangleTasks[i])
 					{
 						if (SliceToThreadIndex[Task.FirstIndex] == ThreadIndex)
 							Data[Task.FirstIndex][Task.SecondIndex][Task.ThirdIndex].TrianglesInCell.push_back(Task.GeometryElementIndexToAdd);
@@ -381,13 +414,6 @@ void MeasurementGrid::FillCellsWithTriangleInfo()
 		{
 			THREAD_POOL.RemoveLightThread(MergeThreadIDs[i]);
 		}
-
-		for (size_t i = 0; i < AllOutputTasks.size(); i++)
-		{
-			delete AllOutputTasks[i];
-		}
-
-		AllOutputTasks.clear();
 	}
 	else
 	{
@@ -396,6 +422,7 @@ void MeasurementGrid::FillCellsWithTriangleInfo()
 		const glm::vec3 GridMax = Data.back().back().back().AABB.GetMax();
 
 		DebugTotalTrianglesInCells = 0;
+		TriangleTasks.resize(1);
 
 		for (int l = 0; l < CurrentMeshAnalysisData->Triangles.size(); l++)
 		{
@@ -451,6 +478,7 @@ void MeasurementGrid::FillCellsWithTriangleInfo()
 							if (GEOMETRY.IsAABBIntersectTriangle(Data[i][j][k].AABB, CurrentMeshAnalysisData->Triangles[l]))
 							{
 								Data[i][j][k].TrianglesInCell.push_back(l);
+								TriangleTasks[0].push_back(GridUpdateTask(static_cast<int>(i), static_cast<int>(j), static_cast<int>(k), l));
 								DebugTotalTrianglesInCells++;
 							}
 						}
@@ -482,15 +510,8 @@ void MeasurementGrid::FillGridWithPointsDataThread(void* InputData, void* Output
 	const CellsBoundsAlongAxes CellsBounds(Data);
 
 	const size_t PointCount = static_cast<size_t>(Input->LastIndexInArray - Input->FirstIndexInArray + 1);
-	const bool bCountPoints = Output != nullptr && bOnlyCountPoints;
-	GridNode* LastCountedCell = nullptr;
-	double CountedPoints = 0.0;
-	auto AddCountedPoints = [&]() {
-		if (LastCountedCell != nullptr)
-			std::atomic_ref<double>(LastCountedCell->UserData).fetch_add(CountedPoints, std::memory_order_relaxed);
-		CountedPoints = 0.0;
-	};
-
+	const bool bCountPoints = Output != nullptr && bOnlyCountElements;
+	CellElementCounter Counter;
 	if (Output != nullptr && !bCountPoints)
 		Output->reserve(PointCount + PointCount / 64 + 64);
 
@@ -550,13 +571,7 @@ void MeasurementGrid::FillGridWithPointsDataThread(void* InputData, void* Output
 
 					if (bCountPoints)
 					{
-						// Neighbour points are usually in the same cell, so they are added to it together.
-						if (LastCountedCell != &Data[i][j][k])
-						{
-							AddCountedPoints();
-							LastCountedCell = &Data[i][j][k];
-						}
-						CountedPoints++;
+						Counter.Count(Data[i][j][k]);
 					}
 					else if (Output != nullptr)
 					{
@@ -574,9 +589,6 @@ void MeasurementGrid::FillGridWithPointsDataThread(void* InputData, void* Output
 		if (CellsWithPoint > 0)
 			PerPointMeasurementData[l] = SumOfCellValues / CellsWithPoint;
 	}
-
-	if (bCountPoints)
-		AddCountedPoints();
 }
 
 void MeasurementGrid::FillCellsWithPointInfo()
@@ -651,7 +663,7 @@ void MeasurementGrid::FillCellsWithPointInfo()
 			SliceToThreadIndex[i] = static_cast<int>(i % LocalThreadCount);
 
 		std::vector<FEUUID> MergeThreadIDs;
-		for (int ThreadIndex = 0; ThreadIndex < LocalThreadCount; ThreadIndex++)
+		for (int ThreadIndex = 0; ThreadIndex < LocalThreadCount && !bOnlyCountElements; ThreadIndex++)
 		{
 			MergeThreadIDs.push_back(THREAD_POOL.CreateLightThread());
 			THREAD_POOL.ExecuteLightThread(MergeThreadIDs.back(), [&, ThreadIndex]() {
@@ -815,37 +827,29 @@ void MeasurementGrid::FillPerTriangleMeasurementData()
 
 	TIME.BeginTimeStamp("FillMeasurementData");
 
-	std::vector<int> PointDataCount;
 	PerTriangleMeasurementData.resize(CurrentMeshAnalysisData->Triangles.size());
-	PointDataCount.resize(CurrentMeshAnalysisData->Triangles.size());
-
-	for (size_t i = 0; i < Data.size(); i++)
-	{
-		for (size_t j = 0; j < Data[i].size(); j++)
+	RunOnRangesInThreads(PerTriangleMeasurementData.size(), [this](size_t FirstIndex, size_t EndIndex) {
+		const int FirstTriangle = static_cast<int>(FirstIndex);
+		const int EndTriangle = static_cast<int>(EndIndex);
+		for (const std::vector<GridUpdateTask>& Tasks : TriangleTasks)
 		{
-			for (size_t k = 0; k < Data[i][j].size(); k++)
+			auto Task = std::partition_point(Tasks.begin(), Tasks.end(), [FirstTriangle](const GridUpdateTask& CurrentTask) { return CurrentTask.GeometryElementIndexToAdd < FirstTriangle; });
+			while (Task != Tasks.end() && Task->GeometryElementIndexToAdd < EndTriangle)
 			{
-				const GridNode& CurrentNode = Data[i][j][k];
-				const float CurrentNodeValue = static_cast<float>(CurrentNode.UserData);
-				for (size_t l = 0; l < CurrentNode.TrianglesInCell.size(); l++)
+				const int TriangleIndex = Task->GeometryElementIndexToAdd;
+				float SumOfCellValues = 0.0f;
+				int CellsWithTriangle = 0;
+				for (; Task != Tasks.end() && Task->GeometryElementIndexToAdd == TriangleIndex; ++Task)
 				{
-					const int PointIndex = CurrentNode.TrianglesInCell[l];
-					PointDataCount[PointIndex]++;
-					PerTriangleMeasurementData[PointIndex] += CurrentNodeValue;
+					SumOfCellValues += static_cast<float>(Data[Task->FirstIndex][Task->SecondIndex][Task->ThirdIndex].UserData);
+					CellsWithTriangle++;
 				}
+
+				PerTriangleMeasurementData[TriangleIndex] = SumOfCellValues / CellsWithTriangle;
 			}
 		}
-	}
-
-	for (size_t i = 0; i < PerTriangleMeasurementData.size(); i++)
-	{
-		// If triangle was not in any cell, omit it
-		// it should not happen, but just in case.
-		if (PerTriangleMeasurementData[i] == 0 || PointDataCount[i] == 0)
-			continue;
-
-		PerTriangleMeasurementData[i] /= PointDataCount[i];
-	}
+	});
+	std::vector<std::vector<GridUpdateTask>>().swap(TriangleTasks);
 
 	TimeTakenToFillMeasurementData = static_cast<float>(TIME.EndTimeStamp("FillMeasurementData"));
 }
