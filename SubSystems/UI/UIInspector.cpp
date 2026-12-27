@@ -387,7 +387,7 @@ void UIInspector::RenderPhotogrammetryInformation(COLMAPProject* CurrentCOLMAPPr
 					std::vector<glm::vec3> PointsToInclude;
 					for (size_t i = 0; i < CurrentMeshAnalysisData->TriangleSelected.size(); i++)
 					{
-						std::vector<glm::dvec3> CurrentTriangle = CurrentMeshAnalysisData->Triangles[CurrentMeshAnalysisData->TriangleSelected[i]];
+						std::array<glm::dvec3, 3> CurrentTriangle = CurrentMeshAnalysisData->Triangles[CurrentMeshAnalysisData->TriangleSelected[i]];
 						PointsToInclude.insert(PointsToInclude.end(), CurrentTriangle.begin(), CurrentTriangle.end());
 					}
 
@@ -1037,7 +1037,7 @@ void UIInspector::UpdateMeshSelectedTrianglesRendering()
 	float LineWidth = 0.5f;
 	if (CurrentMeshAnalysisData->TriangleSelected.size() == 1)
 	{
-		std::vector<glm::dvec3> SelectedTrianglePoints = CurrentMeshAnalysisData->Triangles[CurrentMeshAnalysisData->TriangleSelected[0]];
+		std::array<glm::dvec3, 3> SelectedTrianglePoints = CurrentMeshAnalysisData->Triangles[CurrentMeshAnalysisData->TriangleSelected[0]];
 		LinesToRender.push_back(FELine(SelectedTrianglePoints[0], SelectedTrianglePoints[1], glm::vec3(1.0f, 1.0f, 0.0f), LineWidth));
 		LinesToRender.push_back(FELine(SelectedTrianglePoints[0], SelectedTrianglePoints[2], glm::vec3(1.0f, 1.0f, 0.0f), LineWidth));
 		LinesToRender.push_back(FELine(SelectedTrianglePoints[1], SelectedTrianglePoints[2], glm::vec3(1.0f, 1.0f, 0.0f), LineWidth));
@@ -1061,7 +1061,7 @@ void UIInspector::UpdateMeshSelectedTrianglesRendering()
 	{
 		for (size_t i = 0; i < CurrentMeshAnalysisData->TriangleSelected.size(); i++)
 		{
-			std::vector<glm::dvec3> SelectedTrianglePoints = CurrentMeshAnalysisData->Triangles[CurrentMeshAnalysisData->TriangleSelected[i]];
+			std::array<glm::dvec3, 3> SelectedTrianglePoints = CurrentMeshAnalysisData->Triangles[CurrentMeshAnalysisData->TriangleSelected[i]];
 			LinesToRender.push_back(FELine(SelectedTrianglePoints[0], SelectedTrianglePoints[1], glm::vec3(1.0f, 1.0f, 0.0f), LineWidth));
 			LinesToRender.push_back(FELine(SelectedTrianglePoints[0], SelectedTrianglePoints[2], glm::vec3(1.0f, 1.0f, 0.0f), LineWidth));
 			LinesToRender.push_back(FELine(SelectedTrianglePoints[1], SelectedTrianglePoints[2], glm::vec3(1.0f, 1.0f, 0.0f), LineWidth));

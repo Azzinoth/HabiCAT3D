@@ -793,11 +793,11 @@ FEAABB JitterManager::GetAABBForJitteredGrid(GridInitData_Jitter* Settings, floa
 {
 	AnalysisObject* ActiveObject = ANALYSIS_OBJECT_MANAGER.GetActiveAnalysisObject();
 	if (ActiveObject == nullptr)
-		return Result;
+		return FEAABB();
 
 	ResourceAnalysisData* AnalysisData = ActiveObject->GetAnalysisData();
 	if (AnalysisData == nullptr)
-		return Result;
+		return FEAABB();
 
 	FEAABB GeometryAABB = AnalysisData->GetAABB();
 	FEAABB FinalAABB = GeometryAABB;

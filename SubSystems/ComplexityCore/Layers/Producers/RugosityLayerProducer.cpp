@@ -135,7 +135,7 @@ void RugosityLayerProducer::CalculateOneNodeRugosity(GridNode* CurrentNode)
 	TrianglesEdgesCrossProduct.reserve(CurrentNode->TrianglesInCell.size());
 	for (size_t l = 0; l < CurrentNode->TrianglesInCell.size(); l++)
 	{
-		const std::vector<glm::dvec3>& CurrentTriangle = CurrentMeshAnalysisData->Triangles[CurrentNode->TrianglesInCell[l]];
+		const std::array<glm::dvec3, 3> CurrentTriangle = CurrentMeshAnalysisData->Triangles[CurrentNode->TrianglesInCell[l]];
 		TrianglesEdgesCrossProduct.push_back(glm::cross(CurrentTriangle[1] - CurrentTriangle[0], CurrentTriangle[2] - CurrentTriangle[0]));
 	}
 
@@ -153,19 +153,20 @@ void RugosityLayerProducer::CalculateOneNodeRugosity(GridNode* CurrentNode)
 	// Sum of weighted rugosities only grows, so when only the smallest rugosity is needed, calculation could be stopped as soon as the sum is above StopAbove.
 	auto CalculateCellRugosity = [&](const glm::vec3 PointOnPlane, const glm::vec3 PlaneNormal, const double StopAbove = DBL_MAX) {
 		double Result = 0.0;
-		const CustomPlane ProjectionPlane(PointOnPlane, PlaneNormal);
 		const glm::dvec3 UnitPlaneNormal = glm::normalize(glm::dvec3(PlaneNormal));
-#ifdef CGAL_FOR_PROJECTION
-		Point_3 point_on_plane(0.0, 0.0, 0.0);
-		Vector_3 plane_normal(PlaneNormal.x, PlaneNormal.y, PlaneNormal.z);
-		Plane_3 plane(point_on_plane, plane_normal);
-
-		glm::dvec3 base1 = glm::normalize(glm::dvec3(plane.base1().x(), plane.base1().y(), plane.base1().z()));
-		glm::dvec3 base2 = glm::normalize(glm::dvec3(plane.base2().x(), plane.base2().y(), plane.base2().z()));
-#endif
 
 		if (RUGOSITY_LAYER_PRODUCER.bUniqueProjectedArea)
 		{
+			const CustomPlane ProjectionPlane(PointOnPlane, PlaneNormal);
+#ifdef CGAL_FOR_PROJECTION
+			Point_3 point_on_plane(0.0, 0.0, 0.0);
+			Vector_3 plane_normal(PlaneNormal.x, PlaneNormal.y, PlaneNormal.z);
+			Plane_3 plane(point_on_plane, plane_normal);
+
+			glm::dvec3 base1 = glm::normalize(glm::dvec3(plane.base1().x(), plane.base1().y(), plane.base1().z()));
+			glm::dvec3 base2 = glm::normalize(glm::dvec3(plane.base2().x(), plane.base2().y(), plane.base2().z()));
+#endif
+
 			CGALCorrectTotalArea = TotalArea;
 			double TotalProjectedArea = 0.0;
 
@@ -180,7 +181,7 @@ void RugosityLayerProducer::CalculateOneNodeRugosity(GridNode* CurrentNode)
 					if (CurrentMeshAnalysisData->TrianglesArea[CurrentNode->TrianglesInCell[i]] == 0.0)
 						continue;
 
-					std::vector<glm::dvec3> CurrentTriangle = CurrentMeshAnalysisData->Triangles[CurrentNode->TrianglesInCell[i]];
+					std::array<glm::dvec3, 3> CurrentTriangle = CurrentMeshAnalysisData->Triangles[CurrentNode->TrianglesInCell[i]];
 					for (size_t j = 0; j < CurrentTriangle.size(); j++)
 					{
 						ProjectedPoints.push_back(RUGOSITY_LAYER_PRODUCER.ProjectPointOntoPlane(Point_3(CurrentTriangle[j].x, CurrentTriangle[j].y, CurrentTriangle[j].z), PlaneToProjectOnto));
@@ -204,7 +205,7 @@ void RugosityLayerProducer::CalculateOneNodeRugosity(GridNode* CurrentNode)
 					if (CurrentMeshAnalysisData->TrianglesArea[CurrentNode->TrianglesInCell[i]] == 0.0)
 						continue;
 
-					std::vector<glm::dvec3> CurrentTriangle = CurrentMeshAnalysisData->Triangles[CurrentNode->TrianglesInCell[i]];
+					std::array<glm::dvec3, 3> CurrentTriangle = CurrentMeshAnalysisData->Triangles[CurrentNode->TrianglesInCell[i]];
 
 					Polygon_2 TempTriangle;
 					
@@ -292,8 +293,6 @@ void RugosityLayerProducer::CalculateOneNodeRugosity(GridNode* CurrentNode)
 		else
 		{
 			const bool bUseCGALInMin = RUGOSITY_LAYER_PRODUCER.bUseCGALInMin;
-			Point_3 PointA(0.0f, 0.0f, 0.0f);
-			Plane_3 PlaneToProjectOnto(PointA, Vector_3(PlaneNormal.x, PlaneNormal.y, PlaneNormal.z));
 
 			for (size_t l = 0; l < AreasInCell.size(); l++)
 			{
@@ -307,7 +306,8 @@ void RugosityLayerProducer::CalculateOneNodeRugosity(GridNode* CurrentNode)
 				}
 				else
 				{
-					const std::vector<glm::dvec3>& CurrentTriangle = CurrentMeshAnalysisData->Triangles[CurrentNode->TrianglesInCell[l]];
+					const std::array<glm::dvec3, 3> CurrentTriangle = CurrentMeshAnalysisData->Triangles[CurrentNode->TrianglesInCell[l]];
+					const Plane_3 PlaneToProjectOnto(Point_3(0.0f, 0.0f, 0.0f), Vector_3(PlaneNormal.x, PlaneNormal.y, PlaneNormal.z));
 
 					try
 					{
@@ -353,7 +353,7 @@ void RugosityLayerProducer::CalculateOneNodeRugosity(GridNode* CurrentNode)
 
 		for (int l = 0; l < CurrentNode->TrianglesInCell.size(); l++)
 		{
-			const std::vector<glm::dvec3>& CurrentTriangle = CurrentMeshAnalysisData->Triangles[CurrentNode->TrianglesInCell[l]];
+			const std::array<glm::dvec3, 3> CurrentTriangle = CurrentMeshAnalysisData->Triangles[CurrentNode->TrianglesInCell[l]];
 
 			CGALPoints.push_back(Point_3(CurrentTriangle[0][0], CurrentTriangle[0][1], CurrentTriangle[0][2]));
 			CGALPoints.push_back(Point_3(CurrentTriangle[1][0], CurrentTriangle[1][1], CurrentTriangle[1][2]));
@@ -380,7 +380,7 @@ void RugosityLayerProducer::CalculateOneNodeRugosity(GridNode* CurrentNode)
 	// ******* Getting average normal *******
 	for (size_t l = 0; l < CurrentNode->TrianglesInCell.size(); l++)
 	{
-		const std::vector<glm::dvec3>& CurrentTriangle = CurrentMeshAnalysisData->Triangles[CurrentNode->TrianglesInCell[l]];
+		const std::array<glm::dvec3, 3> CurrentTriangle = CurrentMeshAnalysisData->Triangles[CurrentNode->TrianglesInCell[l]];
 		const std::array<glm::vec3, 3>& CurrentTriangleNormals = CurrentMeshAnalysisData->TrianglesNormals[CurrentNode->TrianglesInCell[l]];
 
 		if (RUGOSITY_LAYER_PRODUCER.bWeightedNormals)

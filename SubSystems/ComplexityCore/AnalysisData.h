@@ -34,6 +34,51 @@ public:
 	FETransformComponent* Position = new FETransformComponent();
 };
 
+// Vertices, normals and centroids of triangles are read through indices, without a second copy in memory.
+struct MeshTriangles
+{
+	const std::vector<double>& Vertices;
+	const std::vector<int>& Indices;
+
+	size_t size() const { return Indices.size() / 3; }
+	std::array<glm::dvec3, 3> operator[](size_t TriangleIndex) const
+	{
+		std::array<glm::dvec3, 3> Result;
+		for (size_t i = 0; i < 3; i++)
+			Result[i] = glm::make_vec3(&Vertices[static_cast<size_t>(Indices[TriangleIndex * 3 + i]) * 3]);
+
+		return Result;
+	}
+};
+
+struct MeshTrianglesNormals
+{
+	const std::vector<float>& Normals;
+	const std::vector<int>& Indices;
+
+	bool empty() const { return Normals.empty(); }
+	std::array<glm::vec3, 3> operator[](size_t TriangleIndex) const
+	{
+		std::array<glm::vec3, 3> Result;
+		for (size_t i = 0; i < 3; i++)
+			Result[i] = glm::make_vec3(&Normals[static_cast<size_t>(Indices[TriangleIndex * 3 + i]) * 3]);
+
+		return Result;
+	}
+};
+
+struct MeshTrianglesCentroids
+{
+	const MeshTriangles& Triangles;
+
+	size_t size() const { return Triangles.size(); }
+	glm::dvec3 operator[](size_t TriangleIndex) const
+	{
+		const std::array<glm::dvec3, 3> Triangle = Triangles[TriangleIndex];
+		return (Triangle[0] + Triangle[1] + Triangle[2]) / 3.0;
+	}
+};
+
 class MeshAnalysisData : public ResourceAnalysisData
 {
 	friend class AnalysisObjectManager;
@@ -55,6 +100,9 @@ class MeshAnalysisData : public ResourceAnalysisData
 
 	std::vector<GLuint> InterpolationLayerBufferIDs;
 public:
+	MeshAnalysisData() = default;
+	MeshAnalysisData(const MeshAnalysisData&) = delete;
+
 	double GetTotalArea();
 
 	std::vector<double> Vertices;
@@ -66,11 +114,11 @@ public:
 
 	std::vector<int> TriangleSelected;
 
-	std::vector<std::vector<glm::dvec3>> Triangles;
+	MeshTriangles Triangles{ Vertices, Indices };
 	std::vector<double> TrianglesArea;
 
-	std::vector<std::array<glm::vec3, 3>> TrianglesNormals;
-	std::vector<glm::dvec3> TrianglesCentroids;
+	MeshTrianglesNormals TrianglesNormals{ Normals, Indices };
+	MeshTrianglesCentroids TrianglesCentroids{ Triangles };
 
 	glm::vec3 GetAverageNormal();
 	void UpdateAverageNormal();

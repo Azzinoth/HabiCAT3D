@@ -37,15 +37,10 @@ MeshAnalysisData* AnalysisObjectManager::ExtractAdditionalGeometryData(std::vect
 {
 	MeshAnalysisData* Result = new MeshAnalysisData();
 	const size_t TriangleCount = Indices.size() / 3;
-	Result->Triangles.reserve(TriangleCount);
 	Result->TrianglesArea.reserve(TriangleCount);
-	Result->TrianglesCentroids.reserve(TriangleCount);
-	if (!Normals.empty())
-		Result->TrianglesNormals.reserve(TriangleCount);
 
 	std::vector<glm::dvec3> Triangle;
 	Triangle.resize(3);
-	std::array<glm::vec3, 3> TriangleNormal;
 
 	for (size_t i = 0; i < Indices.size(); i += 3)
 	{
@@ -58,27 +53,9 @@ MeshAnalysisData* AnalysisObjectManager::ExtractAdditionalGeometryData(std::vect
 		VertexPosition = Indices[i + 2] * 3;
 		Triangle[2] = glm::dvec3(Vertices[VertexPosition], Vertices[VertexPosition + 1], Vertices[VertexPosition + 2]);
 
-		Result->Triangles.push_back(Triangle);
 		Result->TrianglesArea.push_back(GEOMETRY.CalculateTriangleArea(Triangle[0], Triangle[1], Triangle[2]));
 		Result->TotalArea += Result->TrianglesArea.back();
-
-		Result->TrianglesCentroids.push_back((Triangle[0] + Triangle[1] + Triangle[2]) / 3.0);
-
-		if (!Normals.empty())
-		{
-			VertexPosition = Indices[i] * 3;
-			TriangleNormal[0] = glm::vec3(Normals[VertexPosition], Normals[VertexPosition + 1], Normals[VertexPosition + 2]);
-
-			VertexPosition = Indices[i + 1] * 3;
-			TriangleNormal[1] = glm::vec3(Normals[VertexPosition], Normals[VertexPosition + 1], Normals[VertexPosition + 2]);
-
-			VertexPosition = Indices[i + 2] * 3;
-			TriangleNormal[2] = glm::vec3(Normals[VertexPosition], Normals[VertexPosition + 1], Normals[VertexPosition + 2]);
-
-			Result->TrianglesNormals.push_back(TriangleNormal);
-		}
 	}
-	Result->UpdateAverageNormal();
 
 	Result->AABB = FEAABB(Vertices.data(), static_cast<int>(Vertices.size()));
 
@@ -88,6 +65,7 @@ MeshAnalysisData* AnalysisObjectManager::ExtractAdditionalGeometryData(std::vect
 	Result->Tangents = std::move(Tangents);
 	Result->Indices = std::move(Indices);
 	Result->Normals = std::move(Normals);
+	Result->UpdateAverageNormal();
 	return Result;
 }
 
@@ -818,7 +796,7 @@ int AnalysisObjectManager::GetTriangleIndexUnderRay(glm::dvec3 MouseRay, float* 
 
 	for (int i = 0; i < CurrentMeshAnalysisData->Triangles.size(); i++)
 	{
-		std::vector<glm::dvec3> TranformedTrianglePoints = CurrentMeshAnalysisData->Triangles[i];
+		std::array<glm::dvec3, 3> TranformedTrianglePoints = CurrentMeshAnalysisData->Triangles[i];
 		for (size_t j = 0; j < TranformedTrianglePoints.size(); j++)
 		{
 			TranformedTrianglePoints[j] = ActiveEntity->GetComponent<FETransformComponent>().GetWorldMatrix() * glm::vec4(TranformedTrianglePoints[j], 1.0f);
@@ -887,7 +865,7 @@ glm::vec3 AnalysisObjectManager::IntersectTriangle(glm::dvec3 MouseRay)
 
 	for (size_t i = 0; i < CurrentMeshAnalysisData->Triangles.size(); i++)
 	{
-		std::vector<glm::dvec3> TranformedTrianglePoints = CurrentMeshAnalysisData->Triangles[i];
+		std::array<glm::dvec3, 3> TranformedTrianglePoints = CurrentMeshAnalysisData->Triangles[i];
 		for (size_t j = 0; j < TranformedTrianglePoints.size(); j++)
 		{
 			TranformedTrianglePoints[j] = ActiveEntity->GetComponent<FETransformComponent>().GetWorldMatrix() * glm::vec4(TranformedTrianglePoints[j], 1.0f);

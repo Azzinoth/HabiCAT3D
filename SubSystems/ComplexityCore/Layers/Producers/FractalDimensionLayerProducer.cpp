@@ -333,7 +333,7 @@ double FractalDimensionLayerProducer::RunOnAllInternalNodesWithData(GridNode* Ou
 		// Iterate through all triangles.
 		for (size_t j = 0; j < ElementCount; j++)
 		{
-			std::vector<glm::dvec3>& CurrentTriangle = CurrentMeshAnalysisData->Triangles[OuterNode->TrianglesInCell[j]];
+			const std::array<glm::dvec3, 3> CurrentTriangle = CurrentMeshAnalysisData->Triangles[OuterNode->TrianglesInCell[j]];
 
 			if (i == 0)
 			{

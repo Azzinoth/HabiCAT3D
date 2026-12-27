@@ -219,7 +219,7 @@ void MeasurementGrid::FillGridWithTrianglesDataThread(void* InputData, void* Out
 	Output->reserve(TriangleCount + TriangleCount / 2);
 	for (int l = Input->FirstIndexInArray; l <= Input->LastIndexInArray; l++)
 	{
-		const std::vector<glm::dvec3>& CurrentTriangle = CurrentMeshAnalysisData->Triangles[l];
+		const std::array<glm::dvec3, 3> CurrentTriangle = CurrentMeshAnalysisData->Triangles[l];
 		const glm::vec3 FirstVertex = CurrentTriangle[0], SecondVertex = CurrentTriangle[1], ThirdVertex = CurrentTriangle[2];
 		const glm::vec3 TriangleMin = glm::min(glm::min(FirstVertex, SecondVertex), ThirdVertex);
 		const glm::vec3 TriangleMax = glm::max(glm::max(FirstVertex, SecondVertex), ThirdVertex);
@@ -278,7 +278,7 @@ void MeasurementGrid::FillGridWithTrianglesDataThread(void* InputData, void* Out
 					if (CellsBounds.MaxZ[k] < TriangleMin.z || CellsBounds.MinZ[k] > TriangleMax.z)
 						continue;
 
-					if (GEOMETRY.IsAABBIntersectTriangle(Data[i][j][k].AABB, CurrentMeshAnalysisData->Triangles[l]))
+					if (GEOMETRY.IsAABBIntersectTriangle(Data[i][j][k].AABB, CurrentTriangle))
 						Output->push_back(GridUpdateTask(static_cast<int>(i), static_cast<int>(j), static_cast<int>(k), l));
 				}
 			}
