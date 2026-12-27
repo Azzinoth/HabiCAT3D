@@ -576,7 +576,7 @@ void AnnotationManager::UpdatePointCloudBuffers(AnnotationData* Data)
 		return;
 
 	const size_t PointCount = Data->PerElementID.size();
-	if (PointCount == 0 || CurrentPointCloudAnalysisData->OriginalColors.size() < PointCount)
+	if (PointCount == 0 || CurrentPointCloudAnalysisData->RawPointCloudData.size() < PointCount)
 		return;
 
 	for (size_t i = 0; i < Data->AnnotationIDComputeShaderBuffers.size(); i++)
@@ -600,11 +600,11 @@ void AnnotationManager::UpdatePointCloudBuffers(AnnotationData* Data)
 		PackedOriginalColors.resize(ElementCount);
 		for (size_t j = 0; j < ElementCount; j++)
 		{
-			const std::array<unsigned char, 4>& OriginalColor = CurrentPointCloudAnalysisData->OriginalColors[i + j];
-			PackedOriginalColors[j] = (static_cast<unsigned int>(OriginalColor[0]) << 0) |
-				(static_cast<unsigned int>(OriginalColor[1]) << 8) |
-				(static_cast<unsigned int>(OriginalColor[2]) << 16) |
-				(static_cast<unsigned int>(OriginalColor[3]) << 24);
+			const FEPointCloudVertex& CurrentPoint = CurrentPointCloudAnalysisData->RawPointCloudData[i + j];
+			PackedOriginalColors[j] = (static_cast<unsigned int>(CurrentPoint.R) << 0) |
+				(static_cast<unsigned int>(CurrentPoint.G) << 8) |
+				(static_cast<unsigned int>(CurrentPoint.B) << 16) |
+				(static_cast<unsigned int>(CurrentPoint.A) << 24);
 		}
 
 		Data->OriginalColorComputeShaderBuffers.resize(Data->OriginalColorComputeShaderBuffers.size() + 1);

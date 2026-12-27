@@ -146,16 +146,6 @@ void LayerManager::PropagateLayerEvent(LayerEvent Event)
 					if (CurrentPointCloudAnalysisData == nullptr)
 						return;
 
-					for (size_t i = 0; i < CurrentPointCloudAnalysisData->RawPointCloudData.size(); i++)
-					{
-						const std::array<unsigned char, 4>& OriginalColor = CurrentPointCloudAnalysisData->OriginalColors[i];
-
-						CurrentPointCloudAnalysisData->RawPointCloudData[i].R = OriginalColor[0];
-						CurrentPointCloudAnalysisData->RawPointCloudData[i].G = OriginalColor[1];
-						CurrentPointCloudAnalysisData->RawPointCloudData[i].B = OriginalColor[2];
-						CurrentPointCloudAnalysisData->RawPointCloudData[i].A = OriginalColor[3];
-					}
-
 					// FIX ME: Should it be done in a better way?
 					FEEntity* PointCloudEntity = ActiveObject->GetEntity();
 					if (PointCloudEntity != nullptr)

@@ -1094,12 +1094,6 @@ PointCloudAnalysisData* AnalysisObjectManager::ExtractAdditionalGeometryData(FEP
 	PointCloudAnalysisData* Result = new PointCloudAnalysisData();
 
 	Result->RawPointCloudData = PointCloud->GetRawData();
-	Result->OriginalColors.resize(Result->RawPointCloudData.size());
-	for (size_t i = 0; i < Result->RawPointCloudData.size(); i++)
-	{
-		const FEPointCloudVertex& CurrentVertex = Result->RawPointCloudData[i];
-		Result->OriginalColors[i] = { CurrentVertex.R, CurrentVertex.G, CurrentVertex.B, CurrentVertex.A };
-	}
 
 	Result->AABB = PointCloud->GetAABB();
 	return Result;
@@ -1110,12 +1104,6 @@ PointCloudAnalysisData* AnalysisObjectManager::ExtractAdditionalGeometryData(std
 	PointCloudAnalysisData* Result = new PointCloudAnalysisData();
 
 	Result->RawPointCloudData = std::move(PointCloudVertices);
-	Result->OriginalColors.resize(Result->RawPointCloudData.size());
-	for (size_t i = 0; i < Result->RawPointCloudData.size(); i++)
-	{
-		FEPointCloudVertex& CurrentVertex = Result->RawPointCloudData[i];
-		Result->OriginalColors[i] = { CurrentVertex.R, CurrentVertex.G, CurrentVertex.B, CurrentVertex.A };
-	}
 
 	Result->AABB = PointCloudAABB;
 	return Result;
@@ -1318,15 +1306,12 @@ void AnalysisObjectManager::SavePointCloudToRUGFile(std::fstream& File, Analysis
 
 	Count = Vertices.size() * 4;
 	std::vector<unsigned char> Colors(Count);
-	// Use original colors, because point cloud colors can be modified in the application.
 	for (size_t i = 0; i < Vertices.size(); i++)
 	{
-		std::array<unsigned char, 4>& OriginalColor = CurrentPointCloudAnalysisData->OriginalColors[i];
-
-		Colors[i * 4] = OriginalColor[0];
-		Colors[i * 4 + 1] = OriginalColor[1];
-		Colors[i * 4 + 2] = OriginalColor[2];
-		Colors[i * 4 + 3] = OriginalColor[3];
+		Colors[i * 4] = Vertices[i].R;
+		Colors[i * 4 + 1] = Vertices[i].G;
+		Colors[i * 4 + 2] = Vertices[i].B;
+		Colors[i * 4 + 3] = Vertices[i].A;
 	}
 
 	File.write((char*)&Count, sizeof(size_t));

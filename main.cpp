@@ -130,7 +130,8 @@ void ConsoleMainFunction()
 	while (true)
 	{
 		CONSOLE_JOB_MANAGER.Update();
-		std::this_thread::sleep_for(std::chrono::milliseconds(10));
+		if (!CONSOLE_JOB_MANAGER.HasJobs())
+			std::this_thread::sleep_for(std::chrono::milliseconds(10));
 
 		if (!APPLICATION.IsNotTerminated())
 			break;
