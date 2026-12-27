@@ -219,9 +219,10 @@ void MeasurementGrid::FillGridWithTrianglesDataThread(void* InputData, void* Out
 	Output->reserve(TriangleCount + TriangleCount / 2);
 	for (int l = Input->FirstIndexInArray; l <= Input->LastIndexInArray; l++)
 	{
-		FEAABB TriangleAABB = FEAABB(CurrentMeshAnalysisData->Triangles[l]);
-		const glm::vec3 TriangleMin = TriangleAABB.GetMin();
-		const glm::vec3 TriangleMax = TriangleAABB.GetMax();
+		const std::vector<glm::dvec3>& CurrentTriangle = CurrentMeshAnalysisData->Triangles[l];
+		const glm::vec3 FirstVertex = CurrentTriangle[0], SecondVertex = CurrentTriangle[1], ThirdVertex = CurrentTriangle[2];
+		const glm::vec3 TriangleMin = glm::min(glm::min(FirstVertex, SecondVertex), ThirdVertex);
+		const glm::vec3 TriangleMax = glm::max(glm::max(FirstVertex, SecondVertex), ThirdVertex);
 
 		int XEnd = static_cast<int>(Data.size());
 

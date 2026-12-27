@@ -316,6 +316,7 @@ double FractalDimensionLayerProducer::RunOnAllInternalNodesWithData(GridNode* Ou
 		}
 	}
 
+	std::vector<std::pair<glm::ivec3, glm::ivec3>> TrianglesBoxRanges(OuterNode->TrianglesInCell.size());
 	for (size_t i = 0; i < BoxSizes.size(); i++)
 	{
 		double BoxSize = BoxSizes[i];
@@ -334,13 +335,21 @@ double FractalDimensionLayerProducer::RunOnAllInternalNodesWithData(GridNode* Ou
 		{
 			std::vector<glm::dvec3>& CurrentTriangle = CurrentMeshAnalysisData->Triangles[OuterNode->TrianglesInCell[j]];
 
-			FEAABB TriangleBBox = FEAABB(CurrentTriangle);
-			int MinGridX = static_cast<int>((TriangleBBox.GetMin()[0] - OuterNode->AABB.GetMin()[0]) / BoxSize);
-			int MinGridY = static_cast<int>((TriangleBBox.GetMin()[1] - OuterNode->AABB.GetMin()[1]) / BoxSize);
-			int MinGridZ = static_cast<int>((TriangleBBox.GetMin()[2] - OuterNode->AABB.GetMin()[2]) / BoxSize);
-			int MaxGridX = static_cast<int>((TriangleBBox.GetMax()[0] - OuterNode->AABB.GetMin()[0]) / BoxSize);
-			int MaxGridY = static_cast<int>((TriangleBBox.GetMax()[1] - OuterNode->AABB.GetMin()[1]) / BoxSize);
-			int MaxGridZ = static_cast<int>((TriangleBBox.GetMax()[2] - OuterNode->AABB.GetMin()[2]) / BoxSize);
+			if (i == 0)
+			{
+				FEAABB TriangleBBox = FEAABB(CurrentTriangle);
+				const glm::vec3 TriangleMin = TriangleBBox.GetMin() - OuterNode->AABB.GetMin();
+				const glm::vec3 TriangleMax = TriangleBBox.GetMax() - OuterNode->AABB.GetMin();
+				TrianglesBoxRanges[j] = { glm::ivec3(glm::dvec3(TriangleMin) / BoxSize), glm::ivec3(glm::dvec3(TriangleMax) / BoxSize) };
+			}
+
+			// Each box is made of eight boxes of the previous size.
+			int MinGridX = TrianglesBoxRanges[j].first.x / (1 << i);
+			int MinGridY = TrianglesBoxRanges[j].first.y / (1 << i);
+			int MinGridZ = TrianglesBoxRanges[j].first.z / (1 << i);
+			int MaxGridX = TrianglesBoxRanges[j].second.x / (1 << i);
+			int MaxGridY = TrianglesBoxRanges[j].second.y / (1 << i);
+			int MaxGridZ = TrianglesBoxRanges[j].second.z / (1 << i);
 
 			// Boxes outside of the node are not counted.
 			MinGridX = std::max(MinGridX, 0);
