@@ -111,26 +111,6 @@ Point_2 RugosityLayerProducer::ProjectPointOntoPlane(const Point_3& Point, const
 	return Point_2(X, Y);
 }
 
-struct CellTriangle
-{
-	// Its length is twice the triangle area and its direction is the triangle normal.
-	glm::dvec3 EdgesCrossProduct;
-	double Area;
-	float Weight;
-	// Weighted rugosities of all next triangles of the cell can not have a smaller sum, for any projection plane.
-	double SmallestSumOfNext;
-};
-
-// Memory that each thread keeps between cells. Very large cells, for example the whole model, use LargeCellMemory.
-template<typename T>
-std::vector<T>& GetThreadMemory(std::vector<T>& LargeCellMemory, size_t ElementCount)
-{
-	static thread_local std::vector<T> ThreadMemory;
-	std::vector<T>& Result = ElementCount > 300000 ? LargeCellMemory : ThreadMemory;
-	Result.resize(ElementCount);
-	return Result;
-}
-
 void RugosityLayerProducer::CalculateOneNodeRugosity(GridNode* CurrentNode)
 {
 	if (CurrentNode->TrianglesInCell.empty())
@@ -144,8 +124,8 @@ void RugosityLayerProducer::CalculateOneNodeRugosity(GridNode* CurrentNode)
 	if (CurrentMeshAnalysisData == nullptr)
 		return;
 
-	std::vector<CellTriangle> LargeCellTriangles;
-	std::vector<CellTriangle>& CellTriangles = GetThreadMemory(LargeCellTriangles, CurrentNode->TrianglesInCell.size());
+	std::vector<CellTriangle>& CellTriangles = CELL_FUNCTION_MEMORY.Triangles;
+	CellTriangles.resize(CurrentNode->TrianglesInCell.size());
 
 	float TotalArea = 0.0f;
 	for (size_t l = 0; l < CellTriangles.size(); l++)
@@ -378,8 +358,8 @@ void RugosityLayerProducer::CalculateOneNodeRugosity(GridNode* CurrentNode)
 
 	if (RUGOSITY_LAYER_PRODUCER.bUseCGALVariant)
 	{
-		std::vector<Point_3> LargeCellPoints;
-		std::vector<Point_3>& CGALPoints = GetThreadMemory(LargeCellPoints, CurrentNode->TrianglesInCell.size() * 3);
+		std::vector<Point_3>& CGALPoints = CELL_FUNCTION_MEMORY.FittingPoints;
+		CGALPoints.resize(CurrentNode->TrianglesInCell.size() * 3);
 
 		for (size_t l = 0; l < CurrentNode->TrianglesInCell.size(); l++)
 		{

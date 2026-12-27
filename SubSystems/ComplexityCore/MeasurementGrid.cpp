@@ -996,6 +996,8 @@ void MeasurementGrid::RunOnAllNodes(std::function<void(GridNode* CurrentNode)> F
 			}
 		}
 	}
+
+	CELL_FUNCTION_MEMORY = CellFunctionMemory();
 }
 
 bool MeasurementGrid::IsInTriangleMode()

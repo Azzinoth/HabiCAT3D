@@ -24,7 +24,7 @@ private:
 
 	FEEntity* DebugPlaneEntity = nullptr;
 
-	std::pair<glm::vec3, std::vector<glm::vec3>> GetPointsInCell(GridNode* Node);
+	std::pair<glm::vec3, std::vector<glm::vec3>&> GetPointsInCell(GridNode* Node);
 	glm::vec3 GetNormalOfBestFitPlane(const std::vector<glm::vec3>& Points);
 
 	static void OnDebugGridSelectedCellChanged(glm::vec3 NewSelectedCell);

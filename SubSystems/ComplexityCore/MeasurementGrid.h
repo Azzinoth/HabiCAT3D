@@ -16,6 +16,26 @@ struct GridNode
     bool bSelected = false;
 };
 
+struct CellTriangle
+{
+	// Its length is twice the triangle area and its direction is the triangle normal.
+	glm::dvec3 EdgesCrossProduct;
+	double Area;
+	float Weight;
+	// Weighted rugosities of all next triangles of the cell can not have a smaller sum, for any projection plane.
+	double SmallestSumOfNext;
+};
+
+// Vectors that cell functions reuse from cell to cell, each thread has its own.
+struct CellFunctionMemory
+{
+	std::vector<CellTriangle> Triangles;
+	std::vector<Point_3> FittingPoints;
+	std::vector<glm::vec3> Points;
+	std::vector<double> PointsMatrix;
+};
+inline thread_local CellFunctionMemory CELL_FUNCTION_MEMORY;
+
 // Splits elements between light threads and waits for all of them.
 void RunOnRangesInThreads(size_t ElementCount, const std::function<void(size_t FirstIndex, size_t EndIndex)>& Func);
 

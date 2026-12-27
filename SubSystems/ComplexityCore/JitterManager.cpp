@@ -127,6 +127,7 @@ void JitterManager::CalculationThread(void* InputData, void* OutputData)
 
 		JITTER_MANAGER.CurrentFunc(JITTER_MANAGER.NodesToCalculate[NodeIndex]);
 	}
+	CELL_FUNCTION_MEMORY = CellFunctionMemory();
 }
 
 void JitterManager::GatherCalculationThreadWork(void* OutputData)

@@ -19,9 +19,10 @@ StructuralRoughnessLayerProducer::StructuralRoughnessLayerProducer()
 
 StructuralRoughnessLayerProducer::~StructuralRoughnessLayerProducer() {}
 
-std::pair<glm::vec3, std::vector<glm::vec3>> StructuralRoughnessLayerProducer::GetPointsInCell(GridNode* Node)
+std::pair<glm::vec3, std::vector<glm::vec3>&> StructuralRoughnessLayerProducer::GetPointsInCell(GridNode* Node)
 {
-	std::pair<glm::vec3, std::vector<glm::vec3>> Result;
+	std::pair<glm::vec3, std::vector<glm::vec3>&> Result(glm::vec3(0.0f), CELL_FUNCTION_MEMORY.Points);
+	Result.second.clear();
 	if (Node == nullptr)
 		return Result;
 
@@ -66,19 +67,78 @@ glm::vec3 StructuralRoughnessLayerProducer::GetNormalOfBestFitPlane(const std::v
 		Centroid += glm::dvec3(Points[i]) / static_cast<double>(PointCount);
 	}
 
-	SVD::Matrix CenteredPointsMatrix(PointCount, 3);
+	std::vector<double>& PointsMatrix = CELL_FUNCTION_MEMORY.PointsMatrix;
+	PointsMatrix.resize(PointCount * 3);
+	double* X = PointsMatrix.data();
+	double* Y = X + PointCount;
+	double* Z = Y + PointCount;
 	for (std::size_t i = 0; i < PointCount; i++)
 	{
-		CenteredPointsMatrix.set(i, 0, Points[i].x - Centroid.x);
-		CenteredPointsMatrix.set(i, 1, Points[i].y - Centroid.y);
-		CenteredPointsMatrix.set(i, 2, Points[i].z - Centroid.z);
+		X[i] = Points[i].x - Centroid.x;
+		Y[i] = Points[i].y - Centroid.y;
+		Z[i] = Points[i].z - Centroid.z;
 	}
 
-	// Perform SVD, computing only thin V, U is not used.
-	Eigen::BDCSVD<Eigen::MatrixXd> SVDDecomposition(CenteredPointsMatrix, Eigen::ComputeThinV);
+	// Same steps as in Eigen::JacobiSVD, but without copies of the matrix. Type of the map should stay MatrixXd, with 3 fixed columns Eigen adds numbers in another order.
+	Eigen::Map<Eigen::MatrixXd> CenteredPoints(PointsMatrix.data(), PointCount, 3);
+	double Scale = CenteredPoints.cwiseAbs().maxCoeff();
+	if (Scale == 0.0)
+		Scale = 1.0;
+	CenteredPoints /= Scale;
 
-	Eigen::VectorXd SingularValues = SVDDecomposition.singularValues();
-	Eigen::MatrixXd RightSingularVectors = SVDDecomposition.matrixV();
+	Eigen::Matrix3d WorkMatrix, RightSingularVectors;
+	if (PointCount > 3)
+	{
+		Eigen::ColPivHouseholderQR<Eigen::Ref<Eigen::MatrixXd>> QRDecomposition(CenteredPoints);
+		WorkMatrix << X[0], Y[0], Z[0],
+					   0.0, Y[1], Z[1],
+					   0.0,  0.0, Z[2];
+		RightSingularVectors = QRDecomposition.colsPermutation();
+	}
+	else
+	{
+		WorkMatrix = CenteredPoints.topLeftCorner<3, 3>();
+		RightSingularVectors.setIdentity();
+	}
+
+	double MaxDiagonal = WorkMatrix.diagonal().cwiseAbs().maxCoeff();
+	bool bFinished = false;
+	while (!bFinished)
+	{
+		bFinished = true;
+		for (Eigen::Index p = 1; p < 3; p++)
+		{
+			for (Eigen::Index q = 0; q < p; q++)
+			{
+				const double Threshold = std::max(std::numeric_limits<double>::min(), 2.0 * std::numeric_limits<double>::epsilon() * MaxDiagonal);
+				if (std::abs(WorkMatrix(p, q)) > Threshold || std::abs(WorkMatrix(q, p)) > Threshold)
+				{
+					bFinished = false;
+					Eigen::JacobiRotation<double> LeftRotation, RightRotation;
+					Eigen::internal::real_2x2_jacobi_svd(WorkMatrix, p, q, &LeftRotation, &RightRotation);
+					WorkMatrix.applyOnTheLeft(p, q, LeftRotation);
+					WorkMatrix.applyOnTheRight(p, q, RightRotation);
+					RightSingularVectors.applyOnTheRight(p, q, RightRotation);
+					MaxDiagonal = std::max(MaxDiagonal, std::max(std::abs(WorkMatrix(p, p)), std::abs(WorkMatrix(q, q))));
+				}
+			}
+		}
+	}
+
+	// Sorted like in Eigen, so for equal singular values the same vector is used.
+	Eigen::Vector3d SingularValues = WorkMatrix.diagonal().cwiseAbs() * Scale;
+	for (Eigen::Index i = 0; i < 3; i++)
+	{
+		Eigen::Index Biggest;
+		if (SingularValues.tail(3 - i).maxCoeff(&Biggest) == 0.0)
+			break;
+
+		if (Biggest != 0)
+		{
+			std::swap(SingularValues(i), SingularValues(i + Biggest));
+			RightSingularVectors.col(i).swap(RightSingularVectors.col(i + Biggest));
+		}
+	}
 
 	// Find index of smallest singular value.
 	Eigen::Index SmallestSingularValueIndex;
@@ -99,7 +159,7 @@ void StructuralRoughnessLayerProducer::WorkOnNode(GridNode* CurrentNode)
 	if (CurrentNode->PointsInCell.empty() || CurrentNode->PointsInCell.size() < 3)
 		return;
 
-	std::pair<glm::vec3, std::vector<glm::vec3>> CellCentroidAndPoints = STRUCTURAL_ROUGHNESS_LAYER_PRODUCER.GetPointsInCell(CurrentNode);
+	const std::pair<glm::vec3, std::vector<glm::vec3>&> CellCentroidAndPoints = STRUCTURAL_ROUGHNESS_LAYER_PRODUCER.GetPointsInCell(CurrentNode);
 	glm::vec3 Centroid = CellCentroidAndPoints.first;
 	glm::vec3 BestFitPlaneNormal = STRUCTURAL_ROUGHNESS_LAYER_PRODUCER.GetNormalOfBestFitPlane(CellCentroidAndPoints.second);
 
@@ -184,7 +244,7 @@ void StructuralRoughnessLayerProducer::RenderDebugInfoForSelectedNode(Measuremen
 		
 		DebugPlaneEntity->GetComponent<FETransformComponent>().SetScale(glm::vec3(PlaneScale));
 
-		std::pair<glm::vec3, std::vector<glm::vec3>> PointsInCell = GetPointsInCell(&Grid->Data[int(Grid->SelectedCell.x)][int(Grid->SelectedCell.y)][int(Grid->SelectedCell.z)]);
+		const std::pair<glm::vec3, std::vector<glm::vec3>&> PointsInCell = GetPointsInCell(&Grid->Data[int(Grid->SelectedCell.x)][int(Grid->SelectedCell.y)][int(Grid->SelectedCell.z)]);
 		glm::vec3 BestFitPlaneNormal = GetNormalOfBestFitPlane(PointsInCell.second);
 
 		glm::vec3 PointsCentroid = PointsInCell.first;
