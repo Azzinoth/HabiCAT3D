@@ -386,10 +386,7 @@ void JitterManager::MoveResultDataFromGrid(MeasurementGrid* Grid)
 		return;
 
 	if (bShouldKeepPerJitterResult)
-	{
-		PerJitterResult.resize(PerJitterResult.size() + 1);
-		PerJitterResult.back().reserve(DataToUse.size());
-	}
+		PerJitterResult.push_back(std::vector<float>(DataToUse.size()));
 
 	if (Result.size() != DataToUse.size())
 		Result.resize(DataToUse.size());
@@ -400,44 +397,28 @@ void JitterManager::MoveResultDataFromGrid(MeasurementGrid* Grid)
 		std::fill(CorrectValuesCounters.begin(), CorrectValuesCounters.end(), 0);
 	}
 
-	for (size_t i = 0; i < Result.size(); i++)
-	{
-		if (isnan(DataToUse[i]))
-			DataToUse[i] = FallbackValue;
-		
-		// We will save all results. Even if they are not correct.
-		if (bShouldKeepPerJitterResult)
-			PerJitterResult.back().push_back(DataToUse[i]);
-
-		// And if user defined function is not nullptr, we will check if we should ignore this value.
-		if (IgnoreValueFunc != nullptr)
+	const bool bLastJitter = JITTER_MANAGER.JitterDoneCount >= JITTER_MANAGER.JitterToDoCount;
+	RunOnRangesInThreads(Result.size(), [&](size_t FirstIndex, size_t EndIndex) {
+		for (size_t i = FirstIndex; i < EndIndex; i++)
 		{
-			if (!IgnoreValueFunc(DataToUse[i]))
+			if (isnan(DataToUse[i]))
+				DataToUse[i] = FallbackValue;
+
+			// We will save all results. Even if they are not correct.
+			if (bShouldKeepPerJitterResult)
+				PerJitterResult.back()[i] = DataToUse[i];
+
+			// And if user defined function is not nullptr, we will check if we should ignore this value.
+			if (IgnoreValueFunc == nullptr || !IgnoreValueFunc(DataToUse[i]))
 			{
 				Result[i] += DataToUse[i];
 				CorrectValuesCounters[i]++;
 			}
-		}
-		else
-		{
-			Result[i] += DataToUse[i];
-			CorrectValuesCounters[i]++;
-		}
-	}
 
-	if (JITTER_MANAGER.JitterDoneCount >= JITTER_MANAGER.JitterToDoCount)
-	{
-		for (size_t i = 0; i < Result.size(); i++)
-		{
-			if (CorrectValuesCounters[i] == 0)
-			{
-				Result[i] = FallbackValue;
-				continue;
-			}
-				
-			Result[i] /= CorrectValuesCounters[i];
+			if (bLastJitter)
+				Result[i] = CorrectValuesCounters[i] == 0 ? FallbackValue : Result[i] / CorrectValuesCounters[i];
 		}
-	}
+	});
 }
 
 void JitterManager::OnCalculationsStart()

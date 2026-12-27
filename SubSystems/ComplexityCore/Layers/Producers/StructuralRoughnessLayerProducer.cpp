@@ -37,6 +37,7 @@ std::pair<glm::vec3, std::vector<glm::vec3>> StructuralRoughnessLayerProducer::G
 		return Result;
 
 	glm::vec3 Centroid(0.0f);
+	Result.second.reserve(Node->PointsInCell.size());
 
 	for (size_t i = 0; i < Node->PointsInCell.size(); i++)
 	{
@@ -58,26 +59,19 @@ glm::vec3 StructuralRoughnessLayerProducer::GetNormalOfBestFitPlane(const std::v
 	if (Points.size() < 3)
 		return glm::vec3(0.0f);
 
-	std::vector<Point_3> CGALPoints;
-	Point_3 Centroid(0, 0, 0);
+	glm::dvec3 Centroid(0.0);
 	size_t PointCount = Points.size();
 	for (size_t i = 0; i < PointCount; i++)
 	{
-		glm::dvec3 CurrentPoint = glm::vec3(0.0);
-		Point_3 CGALPoint(Points[i].x, Points[i].y, Points[i].z);
-		CGALPoints.push_back(CGALPoint);
-
-		Centroid = Point_3(Centroid.x() + CGALPoint.x() / PointCount,
-						   Centroid.y() + CGALPoint.y() / PointCount,
-						   Centroid.z() + CGALPoint.z() / PointCount);
+		Centroid += glm::dvec3(Points[i]) / static_cast<double>(PointCount);
 	}
 
 	SVD::Matrix CenteredPointsMatrix(PointCount, 3);
 	for (std::size_t i = 0; i < PointCount; i++)
 	{
-		CenteredPointsMatrix.set(i, 0, CGALPoints[i].x() - Centroid.x());
-		CenteredPointsMatrix.set(i, 1, CGALPoints[i].y() - Centroid.y());
-		CenteredPointsMatrix.set(i, 2, CGALPoints[i].z() - Centroid.z());
+		CenteredPointsMatrix.set(i, 0, Points[i].x - Centroid.x);
+		CenteredPointsMatrix.set(i, 1, Points[i].y - Centroid.y);
+		CenteredPointsMatrix.set(i, 2, Points[i].z - Centroid.z);
 	}
 
 	// Perform SVD, computing only thin V, U is not used.

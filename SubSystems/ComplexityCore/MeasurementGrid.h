@@ -16,6 +16,9 @@ struct GridNode
     bool bSelected = false;
 };
 
+// Splits elements between light threads and waits for all of them.
+void RunOnRangesInThreads(size_t ElementCount, const std::function<void(size_t FirstIndex, size_t EndIndex)>& Func);
+
 struct MeasurementGrid
 {
     std::vector<std::vector<std::vector<GridNode>>> Data;

@@ -41,6 +41,25 @@ MeasurementGrid::~MeasurementGrid()
 	Data.clear();
 }
 
+void RunOnRangesInThreads(size_t ElementCount, const std::function<void(size_t FirstIndex, size_t EndIndex)>& Func)
+{
+	const size_t ThreadCount = std::min<size_t>(THREAD_POOL.GetThreadCount(), ElementCount / 20000 + 1);
+	std::vector<FEUUID> ThreadIDs;
+	for (size_t i = 0; i < ThreadCount; i++)
+	{
+		ThreadIDs.push_back(THREAD_POOL.CreateLightThread());
+		THREAD_POOL.ExecuteLightThread(ThreadIDs.back(), [&Func, ElementCount, ThreadCount, i]() {
+			Func(ElementCount * i / ThreadCount, ElementCount * (i + 1) / ThreadCount);
+		});
+	}
+
+	for (size_t i = 0; i < ThreadIDs.size(); i++)
+		THREAD_POOL.WaitForLightThread(ThreadIDs[i]);
+
+	for (size_t i = 0; i < ThreadIDs.size(); i++)
+		THREAD_POOL.RemoveLightThread(ThreadIDs[i]);
+}
+
 void MeasurementGrid::InitializeSegment(size_t BeginIndex, size_t EndIndex, glm::ivec3 CellCount, glm::ivec3 FirstCell, FEAABB GridAABB, float CellSize)
 {
 	const glm::vec3 Start = GridAABB.GetMin();
@@ -462,11 +481,15 @@ void MeasurementGrid::FillGridWithPointsDataThread(void* InputData, void* Output
 	const CellsBoundsAlongAxes CellsBounds(Data);
 
 	const size_t PointCount = static_cast<size_t>(Input->LastIndexInArray - Input->FirstIndexInArray + 1);
-	Output->reserve(PointCount + PointCount / 64 + 64);
+	if (Output != nullptr)
+		Output->reserve(PointCount + PointCount / 64 + 64);
+
 	for (int l = Input->FirstIndexInArray; l <= Input->LastIndexInArray; l++)
 	{
 		glm::vec3 CurrentPoint = glm::vec3(CurrentPointCloudAnalysisData->RawPointCloudData[l].X, CurrentPointCloudAnalysisData->RawPointCloudData[l].Y, CurrentPointCloudAnalysisData->RawPointCloudData[l].Z);
-		
+		float SumOfCellValues = 0.0f;
+		int CellsWithPoint = 0;
+
 		int XEnd = static_cast<int>(Data.size());
 
 		float Distance = CurrentPoint.x - GridMin.x;
@@ -512,11 +535,24 @@ void MeasurementGrid::FillGridWithPointsDataThread(void* InputData, void* Output
 
 				for (size_t k = ZBegin; k < ZEnd; k++)
 				{
-					if (CurrentPoint.z >= CellsBounds.MinZ[k] && CurrentPoint.z <= CellsBounds.MaxZ[k])
+					if (CurrentPoint.z < CellsBounds.MinZ[k] || CurrentPoint.z > CellsBounds.MaxZ[k])
+						continue;
+
+					if (Output != nullptr)
+					{
 						Output->push_back(GridUpdateTask(static_cast<int>(i), static_cast<int>(j), static_cast<int>(k), l));
+					}
+					else
+					{
+						SumOfCellValues += static_cast<float>(Data[i][j][k].UserData);
+						CellsWithPoint++;
+					}
 				}
 			}
 		}
+
+		if (CellsWithPoint > 0)
+			PerPointMeasurementData[l] = SumOfCellValues / CellsWithPoint;
 	}
 }
 
@@ -806,37 +842,13 @@ void MeasurementGrid::FillPerPointMeasurementData()
 
 	TIME.BeginTimeStamp("FillMeasurementData");
 
-	std::vector<unsigned char> PointDataCount;
 	PerPointMeasurementData.resize(CurrentPointCloudAnalysisData->RawPointCloudData.size());
-	PointDataCount.resize(CurrentPointCloudAnalysisData->RawPointCloudData.size());
-
-	for (size_t i = 0; i < Data.size(); i++)
-	{
-		for (size_t j = 0; j < Data[i].size(); j++)
-		{
-			for (size_t k = 0; k < Data[i][j].size(); k++)
-			{
-				const GridNode& CurrentNode = Data[i][j][k];
-				const float CurrentNodeValue = static_cast<float>(CurrentNode.UserData);
-				for (size_t l = 0; l < CurrentNode.PointsInCell.size(); l++)
-				{
-					const int PointIndex = CurrentNode.PointsInCell[l];
-					PointDataCount[PointIndex]++;
-					PerPointMeasurementData[PointIndex] += CurrentNodeValue;
-				}
-			}
-		}
-	}
-
-	for (size_t i = 0; i < PerPointMeasurementData.size(); i++)
-	{
-		// If point was not in any cell, omit it
-		// it should not happen, but just in case.
-		if (PerPointMeasurementData[i] == 0 || PointDataCount[i] == 0)
-			continue;
-
-		PerPointMeasurementData[i] /= PointDataCount[i];
-	}
+	RunOnRangesInThreads(PerPointMeasurementData.size(), [this](size_t FirstIndex, size_t EndIndex) {
+		GridThreadData PointRange;
+		PointRange.FirstIndexInArray = static_cast<int>(FirstIndex);
+		PointRange.LastIndexInArray = static_cast<int>(EndIndex) - 1;
+		FillGridWithPointsDataThread(&PointRange, nullptr);
+	});
 
 	TimeTakenToFillMeasurementData = static_cast<float>(TIME.EndTimeStamp("FillMeasurementData"));
 }
