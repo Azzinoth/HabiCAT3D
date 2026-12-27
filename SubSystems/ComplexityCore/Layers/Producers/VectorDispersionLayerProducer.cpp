@@ -23,40 +23,26 @@ void VectorDispersionLayerProducer::WorkOnNode(GridNode* CurrentNode)
 	if (CurrentNode->TrianglesInCell.empty())
 		return;
 
-	std::vector<double> NormalX;
-	std::vector<double> NormalY;
-	std::vector<double> NormalZ;
-	NormalX.reserve(CurrentNode->TrianglesInCell.size() * 3);
-	NormalY.reserve(CurrentNode->TrianglesInCell.size() * 3);
-	NormalZ.reserve(CurrentNode->TrianglesInCell.size() * 3);
-
-	for (size_t p = 0; p < CurrentNode->TrianglesInCell.size(); p++)
+	glm::dvec3 Sum(0.0), SumOfSquares(0.0);
+	for (const int TriangleIndex : CurrentNode->TrianglesInCell)
 	{
-		const std::array<glm::vec3, 3>& CurrentTriangleNormals = CurrentMeshAnalysisData->TrianglesNormals[CurrentNode->TrianglesInCell[p]];
-
-		for (size_t l = 0; l < CurrentTriangleNormals.size(); l++)
+		for (const glm::vec3& CurrentNormal : CurrentMeshAnalysisData->TrianglesNormals[TriangleIndex])
 		{
-			NormalX.push_back(CurrentTriangleNormals[l][0]);
-			NormalY.push_back(CurrentTriangleNormals[l][1]);
-			NormalZ.push_back(CurrentTriangleNormals[l][2]);
+			Sum += glm::dvec3(CurrentNormal);
+			SumOfSquares += glm::dvec3(CurrentNormal) * glm::dvec3(CurrentNormal);
 		}
 	}
 
-	double MeanX = std::accumulate(NormalX.begin(), NormalX.end(), 0.0) / NormalX.size();
-	double MeanY = std::accumulate(NormalY.begin(), NormalY.end(), 0.0) / NormalY.size();
-	double MeanZ = std::accumulate(NormalZ.begin(), NormalZ.end(), 0.0) / NormalZ.size();
+	const double NormalCount = static_cast<double>(CurrentNode->TrianglesInCell.size() * 3);
+	const glm::dvec3 Mean = Sum / NormalCount;
 
-	double SumX = std::inner_product(NormalX.begin(), NormalX.end(), NormalX.begin(), 0.0);
-	double SumY = std::inner_product(NormalY.begin(), NormalY.end(), NormalY.begin(), 0.0);
-	double SumZ = std::inner_product(NormalZ.begin(), NormalZ.end(), NormalZ.begin(), 0.0);
-
-	double XPortionOfResult = SumX / NormalX.size() - MeanX * MeanX;
+	double XPortionOfResult = SumOfSquares.x / NormalCount - Mean.x * Mean.x;
 	if (isnan(XPortionOfResult))
 		XPortionOfResult = 0.0;
-	double YPortionOfResult = SumY / NormalY.size() - MeanY * MeanY;
+	double YPortionOfResult = SumOfSquares.y / NormalCount - Mean.y * Mean.y;
 	if (isnan(YPortionOfResult))
 		YPortionOfResult = 0.0;
-	double ZPortionOfResult = SumZ / NormalZ.size() - MeanZ * MeanZ;
+	double ZPortionOfResult = SumOfSquares.z / NormalCount - Mean.z * Mean.z;
 	if (isnan(ZPortionOfResult))
 		ZPortionOfResult = 0.0;
 

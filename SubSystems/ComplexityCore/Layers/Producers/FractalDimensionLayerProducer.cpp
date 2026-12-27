@@ -87,7 +87,7 @@ void FractalDimensionLayerProducer::CalculateWithJitterAsync(bool bSmootherResul
 	}
 		
 	JITTER_MANAGER.SetFallbackValue(ActiveObject->GetType() == DATA_SOURCE_TYPE::MESH ? 2.0f : 0.0f);
-	JITTER_MANAGER.CalculateWithGridJitterAsync(WorkOnNode, bSmootherResult, bCalculateStandardDeviation);
+	JITTER_MANAGER.CalculateWithGridJitterAsync(WorkOnNode, bSmootherResult, bCalculateStandardDeviation && ActiveObject->GetType() == DATA_SOURCE_TYPE::MESH);
 }
 
 void FractalDimensionLayerProducer::OnJitterCalculationsEnd(DataLayer* NewLayer)
@@ -109,7 +109,7 @@ void FractalDimensionLayerProducer::OnJitterCalculationsEnd(DataLayer* NewLayer)
 	CurrentObject->AddLayer(NewLayer);
 	CurrentObject->SetActiveLayer(NewLayer->GetID());
 
-	if (FRACTAL_DIMENSION_LAYER_PRODUCER.bCalculateStandardDeviation)
+	if (FRACTAL_DIMENSION_LAYER_PRODUCER.bCalculateStandardDeviation && CurrentObject->GetType() == DATA_SOURCE_TYPE::MESH)
 	{
 		uint64_t StartTime = TIME.GetTimeStamp(FE_TIME_RESOLUTION_NANOSECONDS);
 		std::vector<float> TrianglesToStandardDeviation = JITTER_MANAGER.ProduceStandardDeviationData();
