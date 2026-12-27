@@ -279,6 +279,43 @@ double FractalDimensionLayerProducer::RunOnAllInternalNodesWithData(GridNode* Ou
 	std::vector<double> LogCounts;
 	std::vector<int> Counts;
 
+	// Each box is made of eight boxes of the previous size, so one pass over points is enough to count boxes of all sizes.
+	int PointBoxCounts[4] = { 0, 0, 0, 0 };
+	if (CurrentType == DATA_SOURCE_TYPE::POINT_CLOUD)
+	{
+		const int FirstBoxOfSize[4] = { 0, 32768, 36864, 37376 };
+		char OccupiedBoxes[37440] = {};
+		const glm::vec3 NodeMin = OuterNode->AABB.GetMin();
+		for (const int PointIndex : OuterNode->PointsInCell)
+		{
+			const FEPointCloudVertexDouble& CurrentPoint = CurrentPointCloudAnalysisData->RawPointCloudData[PointIndex];
+
+			// A point can occupy only one box; points exactly on the max face of the node AABB belong to the last box.
+			int X = std::clamp(static_cast<int>((CurrentPoint.X - NodeMin.x) / BoxSizes[0]), 0, 31);
+			int Y = std::clamp(static_cast<int>((CurrentPoint.Y - NodeMin.y) / BoxSizes[0]), 0, 31);
+			int Z = std::clamp(static_cast<int>((CurrentPoint.Z - NodeMin.z) / BoxSizes[0]), 0, 31);
+
+			for (int i = 0; i < 4; i++, X /= 2, Y /= 2, Z /= 2)
+			{
+				const int Divisions = 32 >> i;
+				char& bOccupied = OccupiedBoxes[FirstBoxOfSize[i] + (X * Divisions + Y) * Divisions + Z];
+				if (bOccupied)
+					break;
+
+				bOccupied = true;
+				PointBoxCounts[i]++;
+
+				if (FunctionWithAdditionalCode != nullptr)
+				{
+					const double BoxSize = BoxSizes[i];
+					glm::vec3 BoxMin(X * BoxSize + NodeMin.x, Y * BoxSize + NodeMin.y, Z * BoxSize + NodeMin.z);
+					glm::vec3 BoxMax((X + 1) * BoxSize + NodeMin.x, (Y + 1) * BoxSize + NodeMin.y, (Z + 1) * BoxSize + NodeMin.z);
+					FunctionWithAdditionalCode(i, FEAABB(BoxMin, BoxMax));
+				}
+			}
+		}
+	}
+
 	for (size_t i = 0; i < BoxSizes.size(); i++)
 	{
 		double BoxSize = BoxSizes[i];
@@ -288,59 +325,13 @@ double FractalDimensionLayerProducer::RunOnAllInternalNodesWithData(GridNode* Ou
 		int GridY = static_cast<int>(DivisionFactors[i]);
 		int GridZ = static_cast<int>(DivisionFactors[i]);
 
-		int Count = 0;
-		std::vector<char> Grid(GridX * GridY * GridZ, false);
+		int Count = PointBoxCounts[i];
+		std::vector<char> Grid(CurrentType == DATA_SOURCE_TYPE::MESH ? GridX * GridY * GridZ : 0, false);
 
-		size_t ElementCount = CurrentType == DATA_SOURCE_TYPE::MESH ? OuterNode->TrianglesInCell.size() : OuterNode->PointsInCell.size();
-		// Iterate through all geometry elements (triangles or points).
+		size_t ElementCount = CurrentType == DATA_SOURCE_TYPE::MESH ? OuterNode->TrianglesInCell.size() : 0;
+		// Iterate through all triangles.
 		for (size_t j = 0; j < ElementCount; j++)
 		{
-			if (CurrentType == DATA_SOURCE_TYPE::POINT_CLOUD)
-			{
-				glm::dvec3 CurrentPoint = glm::dvec3(CurrentPointCloudAnalysisData->RawPointCloudData[OuterNode->PointsInCell[j]].X,
-													 CurrentPointCloudAnalysisData->RawPointCloudData[OuterNode->PointsInCell[j]].Y,
-													 CurrentPointCloudAnalysisData->RawPointCloudData[OuterNode->PointsInCell[j]].Z);
-
-				// A point can occupy only one box; points exactly on the max face of the node AABB belong to the last box.
-				int X = static_cast<int>((CurrentPoint[0] - OuterNode->AABB.GetMin()[0]) / BoxSize);
-				int Y = static_cast<int>((CurrentPoint[1] - OuterNode->AABB.GetMin()[1]) / BoxSize);
-				int Z = static_cast<int>((CurrentPoint[2] - OuterNode->AABB.GetMin()[2]) / BoxSize);
-
-				if (X < 0)
-					X = 0;
-
-				if (X >= GridX)
-					X = GridX - 1;
-
-				if (Y < 0)
-					Y = 0;
-
-				if (Y >= GridY)
-					Y = GridY - 1;
-
-				if (Z < 0)
-					Z = 0;
-
-				if (Z >= GridZ)
-					Z = GridZ - 1;
-
-				const int BoxIndex = (X * GridY + Y) * GridZ + Z;
-				if (!Grid[BoxIndex])
-				{
-					Grid[BoxIndex] = true;
-					Count++;
-
-					if (FunctionWithAdditionalCode != nullptr)
-					{
-						glm::vec3 BoxMin(X * BoxSize + OuterNode->AABB.GetMin()[0], Y * BoxSize + OuterNode->AABB.GetMin()[1], Z * BoxSize + OuterNode->AABB.GetMin()[2]);
-						glm::vec3 BoxMax((X + 1) * BoxSize + OuterNode->AABB.GetMin()[0], (Y + 1) * BoxSize + OuterNode->AABB.GetMin()[1], (Z + 1) * BoxSize + OuterNode->AABB.GetMin()[2]);
-						FunctionWithAdditionalCode(static_cast<int>(i), FEAABB(BoxMin, BoxMax));
-					}
-				}
-
-				continue;
-			}
-
 			std::vector<glm::dvec3>& CurrentTriangle = CurrentMeshAnalysisData->Triangles[OuterNode->TrianglesInCell[j]];
 
 			FEAABB TriangleBBox = FEAABB(CurrentTriangle);
