@@ -539,12 +539,25 @@ void AnalysisObjectManager::LoadResource(std::string FilePath)
 			return;
 
 		const size_t PointCount = LoadedData->Positions.size() / 3;
-		std::vector<FEPointCloudVertexDouble> Vertices(PointCount);
+		glm::dvec3 Min = glm::dvec3(std::numeric_limits<double>::max());
+		glm::dvec3 Max = glm::dvec3(-std::numeric_limits<double>::max());
 		for (size_t i = 0; i < PointCount; i++)
 		{
-			Vertices[i].X = LoadedData->Positions[i * 3];
-			Vertices[i].Y = LoadedData->Positions[i * 3 + 1];
-			Vertices[i].Z = LoadedData->Positions[i * 3 + 2];
+			const glm::dvec3 Position = glm::dvec3(LoadedData->Positions[i * 3], LoadedData->Positions[i * 3 + 1], LoadedData->Positions[i * 3 + 2]);
+			Min = glm::min(Min, Position);
+			Max = glm::max(Max, Position);
+		}
+
+		glm::dvec3 Extent = Max - Min;
+		glm::dvec3 Center = Min + Extent / 2.0;
+
+		// The centered coordinates are truncated to float because point cloud on GPU uses floats.
+		std::vector<FEPointCloudVertex> Vertices(PointCount);
+		for (size_t i = 0; i < PointCount; i++)
+		{
+			Vertices[i].X = static_cast<float>(LoadedData->Positions[i * 3] - Center.x);
+			Vertices[i].Y = static_cast<float>(LoadedData->Positions[i * 3 + 1] - Center.y);
+			Vertices[i].Z = static_cast<float>(LoadedData->Positions[i * 3 + 2] - Center.z);
 
 			// Same conversion as LASPlugin uses on import.
 			if (!LoadedData->Colors.empty())
@@ -557,59 +570,12 @@ void AnalysisObjectManager::LoadResource(std::string FilePath)
 
 		LASPlugin->ReleaseLastLoadedData();
 
-		glm::dvec3 Min = glm::dvec3(std::numeric_limits<double>::max());
-		glm::dvec3 Max = glm::dvec3(-std::numeric_limits<double>::max());
-
-		for (size_t i = 0; i < Vertices.size(); i++)
-		{
-			if (Vertices[i].X < Min.x)
-				Min.x = Vertices[i].X;
-
-			if (Vertices[i].X > Max.x)
-				Max.x = Vertices[i].X;
-
-			if (Vertices[i].Y < Min.y)
-				Min.y = Vertices[i].Y;
-
-			if (Vertices[i].Y > Max.y)
-				Max.y = Vertices[i].Y;
-
-			if (Vertices[i].Z < Min.z)
-				Min.z = Vertices[i].Z;
-
-			if (Vertices[i].Z > Max.z)
-				Max.z = Vertices[i].Z;
-		}
-
-		glm::dvec3 Extent = Max - Min;
-		glm::dvec3 Center = Min + Extent / 2.0;
-
-		// The centered coordinates are truncated to float because point cloud on GPU uses floats.
-		for (size_t i = 0; i < Vertices.size(); i++)
-		{
-			Vertices[i].X = static_cast<float>(Vertices[i].X - Center.x);
-			Vertices[i].Y = static_cast<float>(Vertices[i].Y - Center.y);
-			Vertices[i].Z = static_cast<float>(Vertices[i].Z - Center.z);
-		}
-
 		FEAABB PointCloudAABB = FEAABB(Min - Center, Max - Center);
 
 		FEPointCloud* PointCloud = nullptr;
 		if (!APPLICATION.HasConsoleWindow())
 		{
-			std::vector<FEPointCloudVertex> VerticesForRendering(Vertices.size());
-			for (size_t i = 0; i < Vertices.size(); i++)
-			{
-				VerticesForRendering[i].X = static_cast<float>(Vertices[i].X);
-				VerticesForRendering[i].Y = static_cast<float>(Vertices[i].Y);
-				VerticesForRendering[i].Z = static_cast<float>(Vertices[i].Z);
-				VerticesForRendering[i].R = Vertices[i].R;
-				VerticesForRendering[i].G = Vertices[i].G;
-				VerticesForRendering[i].B = Vertices[i].B;
-				VerticesForRendering[i].A = Vertices[i].A;
-			}
-
-			PointCloud = RESOURCE_MANAGER.RawDataToFEPointCloud(VerticesForRendering, FILE_SYSTEM.GetFileName(FilePath), FEUUID(), false, true);
+			PointCloud = RESOURCE_MANAGER.RawDataToFEPointCloud(Vertices, FILE_SYSTEM.GetFileName(FilePath), FEUUID(), false, true);
 			if (PointCloud == nullptr)
 				return;
 		}
@@ -1127,28 +1093,19 @@ PointCloudAnalysisData* AnalysisObjectManager::ExtractAdditionalGeometryData(FEP
 {
 	PointCloudAnalysisData* Result = new PointCloudAnalysisData();
 
-	std::vector<FEPointCloudVertex> TemporaryRawData = PointCloud->GetRawData();
-	Result->RawPointCloudData.resize(TemporaryRawData.size());
-	Result->OriginalColors.resize(TemporaryRawData.size());
-	for (size_t i = 0; i < TemporaryRawData.size(); i++)
+	Result->RawPointCloudData = PointCloud->GetRawData();
+	Result->OriginalColors.resize(Result->RawPointCloudData.size());
+	for (size_t i = 0; i < Result->RawPointCloudData.size(); i++)
 	{
-		Result->RawPointCloudData[i].X = static_cast<double>(TemporaryRawData[i].X);
-		Result->RawPointCloudData[i].Y = static_cast<double>(TemporaryRawData[i].Y);
-		Result->RawPointCloudData[i].Z = static_cast<double>(TemporaryRawData[i].Z);
-
-		Result->RawPointCloudData[i].R = TemporaryRawData[i].R;
-		Result->RawPointCloudData[i].G = TemporaryRawData[i].G;
-		Result->RawPointCloudData[i].B = TemporaryRawData[i].B;
-		Result->RawPointCloudData[i].A = TemporaryRawData[i].A;
-
-		Result->OriginalColors[i] = { TemporaryRawData[i].R, TemporaryRawData[i].G, TemporaryRawData[i].B, TemporaryRawData[i].A };
+		const FEPointCloudVertex& CurrentVertex = Result->RawPointCloudData[i];
+		Result->OriginalColors[i] = { CurrentVertex.R, CurrentVertex.G, CurrentVertex.B, CurrentVertex.A };
 	}
 
 	Result->AABB = PointCloud->GetAABB();
 	return Result;
 }
 
-PointCloudAnalysisData* AnalysisObjectManager::ExtractAdditionalGeometryData(std::vector<FEPointCloudVertexDouble>& PointCloudVertices, FEAABB PointCloudAABB)
+PointCloudAnalysisData* AnalysisObjectManager::ExtractAdditionalGeometryData(std::vector<FEPointCloudVertex>& PointCloudVertices, FEAABB PointCloudAABB)
 {
 	PointCloudAnalysisData* Result = new PointCloudAnalysisData();
 
@@ -1156,7 +1113,7 @@ PointCloudAnalysisData* AnalysisObjectManager::ExtractAdditionalGeometryData(std
 	Result->OriginalColors.resize(Result->RawPointCloudData.size());
 	for (size_t i = 0; i < Result->RawPointCloudData.size(); i++)
 	{
-		FEPointCloudVertexDouble& CurrentVertex = Result->RawPointCloudData[i];
+		FEPointCloudVertex& CurrentVertex = Result->RawPointCloudData[i];
 		Result->OriginalColors[i] = { CurrentVertex.R, CurrentVertex.G, CurrentVertex.B, CurrentVertex.A };
 	}
 
@@ -1345,7 +1302,7 @@ void AnalysisObjectManager::SavePointCloudToRUGFile(std::fstream& File, Analysis
 	File.write((char*)&Object->AppliedShift.y, sizeof(double));
 	File.write((char*)&Object->AppliedShift.z, sizeof(double));
 
-	std::vector<FEPointCloudVertexDouble>& Vertices = CurrentPointCloudAnalysisData->RawPointCloudData;
+	std::vector<FEPointCloudVertex>& Vertices = CurrentPointCloudAnalysisData->RawPointCloudData;
 
 	size_t Count = Vertices.size() * 3;
 	std::vector<float> Positions(Count);

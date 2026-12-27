@@ -984,7 +984,7 @@ bool AnnotationManager::AddAnnotationsFromShapeFileData(GDALPluginInterface::Vec
 			return false;
 		}
 
-		const std::vector<FEPointCloudVertexDouble>& Points = CurrentPointCloudAnalysisData->RawPointCloudData;
+		const std::vector<FEPointCloudVertex>& Points = CurrentPointCloudAnalysisData->RawPointCloudData;
 
 		std::vector<FEAABB> PolygonAABBs;
 		PolygonAABBs.resize(AllPolygonsPoints.size());

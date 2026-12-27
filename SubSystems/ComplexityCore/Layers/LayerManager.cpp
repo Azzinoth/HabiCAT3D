@@ -160,8 +160,7 @@ void LayerManager::PropagateLayerEvent(LayerEvent Event)
 					FEEntity* PointCloudEntity = ActiveObject->GetEntity();
 					if (PointCloudEntity != nullptr)
 					{
-						FEPointCloud* PointCloud = RESOURCE_MANAGER.RawDataToFEPointCloud(CurrentPointCloudAnalysisData->RawPointCloudData);
-						PointCloud->SetAdvancedRenderingEnabled(true);
+						FEPointCloud* PointCloud = RESOURCE_MANAGER.RawDataToFEPointCloud(CurrentPointCloudAnalysisData->RawPointCloudData, "", FEUUID(), false, true);
 
 						FEPointCloud* OldPointCloud = static_cast<FEPointCloud*>(ActiveObject->GetEngineResource());
 						PointCloudEntity->RemoveComponent<FEPointCloudComponent>();

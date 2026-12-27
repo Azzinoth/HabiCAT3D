@@ -86,7 +86,7 @@ private:
 	FEUUID ActiveAnalysisObjectID;
 	MeshAnalysisData* ExtractAdditionalGeometryData(std::vector<double>& Vertices, std::vector<float>& Colors, std::vector<float>& UVs, std::vector<float>& Tangents, std::vector<int>& Indices, std::vector<float>& Normals);
 	PointCloudAnalysisData* ExtractAdditionalGeometryData(FEPointCloud* PointCloud);
-	PointCloudAnalysisData* ExtractAdditionalGeometryData(std::vector<FEPointCloudVertexDouble>& PointCloudVertices, FEAABB PointCloudAABB);
+	PointCloudAnalysisData* ExtractAdditionalGeometryData(std::vector<FEPointCloudVertex>& PointCloudVertices, FEAABB PointCloudAABB);
 
 	void InitializeSceneObjects(AnalysisObject* NewAnalysisObject);
 

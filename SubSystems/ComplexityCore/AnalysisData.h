@@ -142,7 +142,7 @@ class PointCloudAnalysisData : public ResourceAnalysisData
 {
 	friend class AnalysisObjectManager;
 public:
-	std::vector<FEPointCloudVertexDouble> RawPointCloudData;
+	std::vector<FEPointCloudVertex> RawPointCloudData;
 	std::vector<std::array<unsigned char, 4>> OriginalColors;
 };
 

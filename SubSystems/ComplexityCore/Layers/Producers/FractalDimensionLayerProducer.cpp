@@ -285,10 +285,10 @@ double FractalDimensionLayerProducer::RunOnAllInternalNodesWithData(GridNode* Ou
 	{
 		const int FirstBoxOfSize[4] = { 0, 32768, 36864, 37376 };
 		char OccupiedBoxes[37440] = {};
-		const glm::vec3 NodeMin = OuterNode->AABB.GetMin();
+		const glm::dvec3 NodeMin = glm::dvec3(OuterNode->AABB.GetMin());
 		for (const int PointIndex : OuterNode->PointsInCell)
 		{
-			const FEPointCloudVertexDouble& CurrentPoint = CurrentPointCloudAnalysisData->RawPointCloudData[PointIndex];
+			const FEPointCloudVertex& CurrentPoint = CurrentPointCloudAnalysisData->RawPointCloudData[PointIndex];
 
 			// A point can occupy only one box; points exactly on the max face of the node AABB belong to the last box.
 			int X = std::clamp(static_cast<int>((CurrentPoint.X - NodeMin.x) / BoxSizes[0]), 0, 31);
