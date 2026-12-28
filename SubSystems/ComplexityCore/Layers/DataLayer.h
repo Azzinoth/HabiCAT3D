@@ -111,6 +111,7 @@ class DataLayer
 	float SelectedRangeMax = 0.0f;
 
 	std::vector<GLuint> ValuesComputeShaderBuffers;
+	void DeleteComputeShaderBuffers();
 
 	LayerInterpolationData* InterpolationData = nullptr;
 public:

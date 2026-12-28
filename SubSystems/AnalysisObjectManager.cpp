@@ -706,12 +706,9 @@ void AnalysisObjectManager::ComplexityMetricDataToGPU(FEUUID LayerID, int GPULay
 		if (PointCloud == nullptr)
 			return;
 
-		for (size_t i = 0; i < CurrentLayer->ValuesComputeShaderBuffers.size(); i++)
-		{
-			if (CurrentLayer->ValuesComputeShaderBuffers[i] != GLuint(-1))
-				FE_GL_ERROR(glDeleteBuffers(1, &CurrentLayer->ValuesComputeShaderBuffers[i]));
-		}
-		CurrentLayer->ValuesComputeShaderBuffers.clear();
+		// Only the shown layer needs its values on GPU.
+		for (DataLayer* Layer : ActiveObject->Layers)
+			Layer->DeleteComputeShaderBuffers();
 
 		for (size_t i = 0; i < PointCloud->GetPointCount(); i += FEPointCloud::MaxPointsPerBuffer)
 		{

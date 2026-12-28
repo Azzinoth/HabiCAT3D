@@ -648,9 +648,7 @@ void JitterManager::AdjustOutliers(std::vector<float>& Data, float LowerPercenti
 	if (LowerPercentile == 0.0f && UpperPercentile == 1.0f)
 		return;
 
-	// Copy and sort the data
 	std::vector<float> SortedData = Data;
-	std::sort(SortedData.begin(), SortedData.end());
 
 	// Calculate positions for lower and upper outliers
 	int LowerOutlierPosition = static_cast<int>(SortedData.size() * LowerPercentile);
@@ -676,6 +674,15 @@ void JitterManager::AdjustOutliers(std::vector<float>& Data, float LowerPercenti
 
 	if (UpperOutlierPosition < 0 || UpperOutlierPosition > Data.size())
 		return;
+
+	// Only values at these positions are needed, so data is not sorted in full.
+	std::nth_element(SortedData.begin(), SortedData.begin() + UpperOutlierPosition, SortedData.end());
+	std::nth_element(SortedData.begin(), SortedData.begin() + UpperOutlierPosition - 1, SortedData.begin() + UpperOutlierPosition);
+	if (LowerOutlierPosition + 1 < UpperOutlierPosition)
+	{
+		std::nth_element(SortedData.begin(), SortedData.begin() + LowerOutlierPosition, SortedData.begin() + UpperOutlierPosition - 1);
+		std::nth_element(SortedData.begin() + LowerOutlierPosition + 1, SortedData.begin() + LowerOutlierPosition + 1, SortedData.begin() + UpperOutlierPosition - 1);
+	}
 
 	// Get the values for outlier thresholds
 	float LowerOutlierValue = SortedData[LowerOutlierPosition];

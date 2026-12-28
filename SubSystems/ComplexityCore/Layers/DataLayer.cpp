@@ -68,7 +68,18 @@ DataLayer::DataLayer(std::vector<FEUUID> ParentIDs, const std::vector<float> Ele
 	ComputeStatistics();
 }
 
-DataLayer::~DataLayer() {};
+DataLayer::~DataLayer()
+{
+	DeleteComputeShaderBuffers();
+}
+
+void DataLayer::DeleteComputeShaderBuffers()
+{
+	for (size_t i = 0; i < ValuesComputeShaderBuffers.size(); i++)
+		FE_GL_ERROR(glDeleteBuffers(1, &ValuesComputeShaderBuffers[i]));
+
+	ValuesComputeShaderBuffers.clear();
+}
 
 std::vector<DATA_SOURCE_TYPE> DataLayer::GetDataSourceTypeForLayerType(LAYER_TYPE Type)
 {
