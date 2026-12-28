@@ -1371,11 +1371,11 @@ bool AnnotationManager::UpdateHistogramWithAnnotationData()
 		}
 	}
 
-	std::vector<double> Values;
+	std::vector<float> Values;
 	std::vector<double> Weights;
 	for (const auto& Tuple : NoAnnotationHistogramData)
 	{
-		Values.push_back(std::get<0>(Tuple));
+		Values.push_back(static_cast<float>(std::get<0>(Tuple)));
 		Weights.push_back(std::get<1>(Tuple));
 	}
 
@@ -1400,7 +1400,7 @@ bool AnnotationManager::UpdateHistogramWithAnnotationData()
 		Weights.clear();
 		for (const auto& Tuple : AllAnnotationInfo[i].HistogramData)
 		{
-			Values.push_back(std::get<0>(Tuple));
+			Values.push_back(static_cast<float>(std::get<0>(Tuple)));
 			Weights.push_back(std::get<1>(Tuple));
 		}
 

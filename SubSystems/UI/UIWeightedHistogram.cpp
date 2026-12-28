@@ -58,7 +58,7 @@ void FEWeightedHistogram::SetCeiling(float NewValue)
 	Graph.SetCeiling(NewValue);
 }
 
-std::vector<FEGraphDataPoint> FEWeightedHistogram::ConvertToDataPoints(const std::vector<double>& Values,
+std::vector<FEGraphDataPoint> FEWeightedHistogram::ConvertToDataPoints(const std::vector<float>& Values,
 																	   const std::vector<double>& Weights,
 																	   size_t BinsCount,
 																	   double OverrideMinValue,
@@ -118,7 +118,7 @@ std::vector<FEGraphDataPoint> FEWeightedHistogram::ConvertToDataPoints(const std
 		while (BinIndex < BinsCount - 1 && CurrentValue >= BinUpperBounds[BinIndex])
 			BinIndex++;
 
-		BinWeights[BinIndex] += Weights[j];
+		BinWeights[BinIndex] += Weights.empty() ? 1.0 : Weights[j];
 	}
 
 	for (size_t i = 0; i < BinsCount; i++)
@@ -132,8 +132,11 @@ std::vector<FEGraphDataPoint> FEWeightedHistogram::ConvertToDataPoints(const std
 	return Result;
 }
 
-void FEWeightedHistogram::FillDataBins(const std::vector<double>& Values, const std::vector<double>& Weights, size_t BinsCount)
+void FEWeightedHistogram::FillDataBins(const std::vector<float>& Values, const std::vector<double>& Weights, size_t BinsCount)
 {
+	Clear();
+	CurrentBinCount = static_cast<int>(BinsCount);
+
 	std::vector<FEGraphDataPoint> GraphDataPoints = ConvertToDataPoints(Values, Weights, BinsCount);
 
 	double TotalWeight = 0.0;

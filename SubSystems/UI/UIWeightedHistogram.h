@@ -32,8 +32,9 @@ public:
 	float GetCeiling();
 	void SetCeiling(float NewValue);
 
-	void FillDataBins(const std::vector<double>& Values, const std::vector<double>& Weights, size_t BinsCount);
-	std::vector<FEGraphDataPoint> ConvertToDataPoints(const std::vector<double>& Values,
+	// Empty weights mean that weight of each value is 1.0.
+	void FillDataBins(const std::vector<float>& Values, const std::vector<double>& Weights, size_t BinsCount);
+	std::vector<FEGraphDataPoint> ConvertToDataPoints(const std::vector<float>& Values,
 													  const std::vector<double>& Weights,
 													  size_t BinsCount,
 													  double OverrideMinValue = std::numeric_limits<double>::max(),

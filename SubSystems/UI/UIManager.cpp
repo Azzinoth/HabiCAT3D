@@ -658,50 +658,26 @@ void UIManager::RenderLayerTabs()
 	ImGui::End();
 }
 
-// Adds values of the layer and their weights (triangle areas for a mesh, 1.0 for a point cloud).
-static bool AddHistogramValuesAndWeights(DataLayer* FromLayer, std::vector<double>& Values, std::vector<double>& Weights)
+void UIManager::UpdateHistogramData(DataLayer* FromLayer, int NewBinCount)
 {
 	AnalysisObject* ParentObject = FromLayer->GetMainParentObject();
 	if (ParentObject == nullptr || FromLayer->GetInterpolationData() != nullptr || FromLayer->ElementsToData.empty())
-		return false;
+		return;
 
-	MeshAnalysisData* ParentMeshAnalysisData = ParentObject->GetMeshAnalysisData();
-	if (ParentObject->GetType() == DATA_SOURCE_TYPE::MESH && (ParentMeshAnalysisData == nullptr || ParentMeshAnalysisData->TrianglesArea.size() != FromLayer->ElementsToData.size()))
-		return false;
-
-	Values.insert(Values.end(), FromLayer->ElementsToData.begin(), FromLayer->ElementsToData.end());
 	if (ParentObject->GetType() == DATA_SOURCE_TYPE::MESH)
 	{
-		Weights.insert(Weights.end(), ParentMeshAnalysisData->TrianglesArea.begin(), ParentMeshAnalysisData->TrianglesArea.end());
+		MeshAnalysisData* ParentMeshAnalysisData = ParentObject->GetMeshAnalysisData();
+		if (ParentMeshAnalysisData == nullptr || ParentMeshAnalysisData->TrianglesArea.size() != FromLayer->ElementsToData.size())
+			return;
+
+		Histogram.FillDataBins(FromLayer->ElementsToData, ParentMeshAnalysisData->TrianglesArea, NewBinCount);
 	}
 	else
 	{
-		Weights.resize(Weights.size() + FromLayer->ElementsToData.size(), 1.0);
+		Histogram.FillDataBins(FromLayer->ElementsToData, {}, NewBinCount);
 	}
 
-	return true;
-}
-
-void UIManager::UpdateHistogramData(DataLayer* FromLayer, int NewBinCount)
-{
-	std::vector<double> Values;
-	std::vector<double> Weights;
-
-	if (!AddHistogramValuesAndWeights(FromLayer, Values, Weights))
-		return;
-
-	Histogram.FillDataBins(Values, Weights, NewBinCount);
-}
-
-void UIManager::UpdateHistogramData(DataLayer* FirstLayer, DataLayer* SecondLayer, int NewBinCount)
-{
-	std::vector<double> Values;
-	std::vector<double> Weights;
-
-	if (!AddHistogramValuesAndWeights(FirstLayer, Values, Weights) || !AddHistogramValuesAndWeights(SecondLayer, Values, Weights))
-		return;
-
-	Histogram.FillDataBins(Values, Weights, NewBinCount);
+	ANNOTATION_MANAGER.UpdateHistogramWithAnnotationData();
 }
 
 void UIManager::RenderHistogramWindow()
@@ -728,6 +704,9 @@ void UIManager::RenderHistogramWindow()
 	static float Epsilon = 0.001f;
 
 	const ImGuiWindow* HistogramWindow = ImGui::FindWindowByName("Histogram");
+	// Graph can not be drawn with less than two bins.
+	const int MinBinCount = 2;
+	const int PixelBinCount = HistogramWindow != nullptr ? std::max(static_cast<int>(HistogramWindow->SizeFull.x - 20), MinBinCount) : 128;
 	if (HistogramWindow != nullptr)
 	{
 		if (std::abs(LastWindowW - HistogramWindow->SizeFull.x) > Epsilon || std::abs(LastWindowH - HistogramWindow->SizeFull.y) > Epsilon)
@@ -744,7 +723,7 @@ void UIManager::RenderHistogramWindow()
 				bHistogramPixelBins &&
 				LAYER_MANAGER.GetActiveLayerIndex() != -1)
 			{
-				UpdateHistogramData(LAYER_MANAGER.GetActiveLayer(), Histogram.GetBinCount());
+				UpdateHistogramData(LAYER_MANAGER.GetActiveLayer(), PixelBinCount);
 			}
 
 			LastWindowW = HistogramWindow->SizeFull.x;
@@ -901,11 +880,7 @@ void UIManager::RenderHistogramWindow()
 			ImGui::SetCursorPos(ImVec2(130.0f, Histogram.GetPosition().y + Histogram.GetSize().y + 20.0f));
 		if (ImGui::Checkbox("BinCount = Pixels", &bHistogramPixelBins))
 		{
-			int NewBinCount = 128;
-			if (bHistogramPixelBins)
-				NewBinCount = static_cast<int>(HistogramWindow->SizeFull.x - 20);
-
-			UpdateHistogramData(LAYER_MANAGER.GetActiveLayer(), NewBinCount);
+			UpdateHistogramData(LAYER_MANAGER.GetActiveLayer(), bHistogramPixelBins ? PixelBinCount : 128);
 		}
 
 		static char CurrentBinCountChar[1024] = "128";
@@ -916,22 +891,13 @@ void UIManager::RenderHistogramWindow()
 				ImGui::SetCursorPosY(Histogram.GetPosition().y + Histogram.GetSize().y + 20.0f);
 			ImGui::SetNextItemWidth(62);
 			if (ImGui::InputText("##BinCount", CurrentBinCountChar, IM_ARRAYSIZE(CurrentBinCountChar), ImGuiInputTextFlags_EnterReturnsTrue) ||
-				ImGui::IsMouseClicked(0) && !ImGui::IsItemHovered() || ImGui::GetFocusID() != ImGui::GetID("##CurrentBinCountChar"))
+				ImGui::IsMouseClicked(0) && !ImGui::IsItemHovered() || ImGui::GetFocusID() != ImGui::GetID("##BinCount"))
 			{
-				int TempInt = atoi(CurrentBinCountChar);
-				if (TempInt <= 0)
-					TempInt = 1;
-
-				if (HistogramWindow != nullptr)
-				{
-					if (TempInt > HistogramWindow->SizeFull.x - 20)
-						TempInt = static_cast<int>(HistogramWindow->SizeFull.x - 20);
-				}
-
-				if (Histogram.GetBinCount() < TempInt)
+				const int NewBinCount = std::clamp(atoi(CurrentBinCountChar), MinBinCount, PixelBinCount);
+				if (Histogram.GetBinCount() != NewBinCount)
 				{
 					if (ActiveMesh != nullptr && LAYER_MANAGER.GetActiveLayerIndex() != -1)
-						UpdateHistogramData(LAYER_MANAGER.GetActiveLayer(), TempInt);
+						UpdateHistogramData(LAYER_MANAGER.GetActiveLayer(), NewBinCount);
 				}
 			}
 		}
@@ -1059,7 +1025,6 @@ void UIManager::OnLayerChange()
 	if (ActiveLayer->GetMin() != ActiveLayer->GetMax())
 	{
 		UI.UpdateHistogramData(ActiveLayer, UI.Histogram.GetBinCount());
-		ANNOTATION_MANAGER.UpdateHistogramWithAnnotationData();
 
 		if (CurrentMeshAnalysisData != nullptr)
 			CurrentMeshAnalysisData->SetHeatMapType(5);

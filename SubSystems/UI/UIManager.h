@@ -46,7 +46,6 @@ private:
 	bool bHistogramSelectRegionMode = false;
 	bool bHistogramPixelBins = false;
 	void UpdateHistogramData(DataLayer* FromLayer, int NewBinCount);
-	void UpdateHistogramData(DataLayer* FirstLayer, DataLayer* SecondLayer, int NewBinCount);
 	void RenderHistogramWindow();
 
 	bool bJitterCalculationsInProgress = false;
