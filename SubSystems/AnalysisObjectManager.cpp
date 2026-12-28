@@ -722,7 +722,7 @@ void AnalysisObjectManager::ComplexityMetricDataToGPU(FEUUID LayerID, int GPULay
 
 			// Calculate the number of points for the current buffer
 			size_t NumberOfElement = std::min(FEPointCloud::MaxPointsPerBuffer, CurrentLayer->ElementsToData.size() - i);
-			FE_GL_ERROR(glBufferData(GL_SHADER_STORAGE_BUFFER, sizeof(float) * NumberOfElement, CurrentLayer->ElementsToData.data() + i, GL_DYNAMIC_DRAW));
+			FE_GL_ERROR(glBufferStorage(GL_SHADER_STORAGE_BUFFER, sizeof(float) * NumberOfElement, CurrentLayer->ElementsToData.data() + i, 0));
 		}
 	}
 }
