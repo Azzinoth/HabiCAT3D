@@ -126,6 +126,82 @@ std::vector<AnalysisObject*> DataLayer::GetAllParentObjects()
 	return Result;
 }
 
+// Unsigned integer that has the same order as the float value.
+static uint32_t GetSortableKey(const float Value)
+{
+	const uint32_t Bits = std::bit_cast<uint32_t>(Value);
+	return Bits >> 31 ? ~Bits : Bits | 0x80000000u;
+}
+
+static float GetValueOfSortableKey(const uint32_t Key)
+{
+	return std::bit_cast<float>(Key >> 31 ? Key & 0x7FFFFFFFu : ~Key);
+}
+
+// Position becomes relative to the found bin.
+static uint32_t FindBinOfPosition(const std::vector<uint32_t>& ElementsInBin, size_t& Position)
+{
+	uint32_t Bin = 0;
+	while (Position >= ElementsInBin[Bin])
+	{
+		Position -= ElementsInBin[Bin];
+		Bin++;
+	}
+
+	return Bin;
+}
+
+bool DataLayer::ComputeStatisticsWithoutSorting()
+{
+	float NewMin = FLT_MAX;
+	float NewMax = -FLT_MAX;
+	double TotalSum = 0.0;
+	std::vector<uint32_t> ElementsInBin(65536);
+	for (const float Value : ElementsToData)
+	{
+		NewMin = std::min(NewMin, Value);
+		NewMax = std::max(NewMax, Value);
+		TotalSum += Value;
+		ElementsInBin[GetSortableKey(Value) >> 16]++;
+	}
+
+	// Values that are not numbers do not have a defined order.
+	if (std::isnan(TotalSum))
+		return false;
+
+	size_t MedianPosition = ElementsToData.size() / 2;
+	size_t MaxVisiblePosition = static_cast<int>(ElementsToData.size() * 0.85);
+	const uint32_t MedianBin = FindBinOfPosition(ElementsInBin, MedianPosition);
+	const uint32_t MaxVisibleBin = FindBinOfPosition(ElementsInBin, MaxVisiblePosition);
+
+	std::vector<uint32_t> MedianLowerBits(65536);
+	std::vector<uint32_t> MaxVisibleLowerBits(65536);
+	for (const float Value : ElementsToData)
+	{
+		const uint32_t Key = GetSortableKey(Value);
+		if (Key >> 16 == MedianBin)
+			MedianLowerBits[Key & 0xFFFF]++;
+
+		if (Key >> 16 == MaxVisibleBin)
+			MaxVisibleLowerBits[Key & 0xFFFF]++;
+	}
+
+	const float NewMedian = GetValueOfSortableKey(MedianBin << 16 | FindBinOfPosition(MedianLowerBits, MedianPosition));
+	const float NewMaxVisible = GetValueOfSortableKey(MaxVisibleBin << 16 | FindBinOfPosition(MaxVisibleLowerBits, MaxVisiblePosition));
+	// Zero and negative zero are equal but have different keys.
+	const bool bMayHaveNegativeZero = ElementsInBin[GetSortableKey(-0.0f) >> 16] > 0;
+	if (bMayHaveNegativeZero && (NewMedian == 0.0f || NewMaxVisible == 0.0f))
+		return false;
+
+	Min = NewMin;
+	Max = NewMax;
+	MinVisible = NewMin;
+	MaxVisible = NewMaxVisible;
+	Mean = static_cast<float>(TotalSum / ElementsToData.size());
+	Median = NewMedian;
+	return true;
+}
+
 void DataLayer::ComputeStatistics()
 {
 	Min = FLT_MAX;
@@ -141,6 +217,9 @@ void DataLayer::ComputeStatistics()
 		return;
 
 	if (InterpolationData == nullptr && ElementsToData.empty())
+		return;
+
+	if (InterpolationData == nullptr && ComputeStatisticsWithoutSorting())
 		return;
 
 	double TotalSum = 0.0;

@@ -106,6 +106,7 @@ class DataLayer
 	float Median = -FLT_MAX;
 
 	void ComputeStatistics();
+	bool ComputeStatisticsWithoutSorting();
 
 	float SelectedRangeMin = 0.0f;
 	float SelectedRangeMax = 0.0f;

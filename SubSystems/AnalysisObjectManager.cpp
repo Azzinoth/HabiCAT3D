@@ -384,8 +384,18 @@ void AnalysisObjectManager::OnAnalysisObjectLoad(AnalysisObject* NewObject)
 	AnalysisObjects[NewObject->ID] = NewObject;
 	SetActiveAnalysisObject(NewObject->ID);
 
-	for (size_t i = 0; i < NewObject->Layers.size(); i++)
-		NewObject->Layers[i]->ComputeStatistics();
+	std::vector<FEUUID> StatisticsThreadIDs;
+	for (DataLayer* CurrentLayer : NewObject->Layers)
+	{
+		StatisticsThreadIDs.push_back(THREAD_POOL.CreateLightThread());
+		THREAD_POOL.ExecuteLightThread(StatisticsThreadIDs.back(), [CurrentLayer]() { CurrentLayer->ComputeStatistics(); });
+	}
+
+	for (const FEUUID& ThreadID : StatisticsThreadIDs)
+	{
+		THREAD_POOL.WaitForLightThread(ThreadID);
+		THREAD_POOL.RemoveLightThread(ThreadID);
+	}
 
 	for (size_t i = 0; i < ClientOnLoadCallbacks.size(); i++)
 	{
@@ -1697,28 +1707,23 @@ void AnalysisObjectManager::LoadPointCloudDataFromRUGFile(std::fstream& File, An
 	char* ColorBuffer = new char[ColorByteCount * sizeof(unsigned char)];
 	File.read(ColorBuffer, ColorByteCount * sizeof(unsigned char));
 
-	std::vector<FEPointCloudVertex> PointCloudData;
-	for (size_t i = 0; i < PositionFloatCount / 3; i++)
-	{
-		PointCloudData.push_back(FEPointCloudVertex());
-		PointCloudData[i].X = *(float*)(PositionBuffer + i * 3 * sizeof(float));
-		PointCloudData[i].Y = *(float*)(PositionBuffer + i * 3 * sizeof(float) + sizeof(float));
-		PointCloudData[i].Z = *(float*)(PositionBuffer + i * 3 * sizeof(float) + sizeof(float) * 2);
+	std::vector<FEPointCloudVertex> PointCloudData(PositionFloatCount / 3);
+	RunOnRangesInThreads(PointCloudData.size(), [&](size_t FirstIndex, size_t EndIndex) {
+		for (size_t i = FirstIndex; i < EndIndex; i++)
+		{
+			std::memcpy(&PointCloudData[i].X, PositionBuffer + i * 3 * sizeof(float), 3 * sizeof(float));
+			std::memcpy(&PointCloudData[i].R, ColorBuffer + i * 4, 4);
+		}
+	});
 
-		PointCloudData[i].R = *(unsigned char*)(ColorBuffer + i * 4 * sizeof(unsigned char));
-		PointCloudData[i].G = *(unsigned char*)(ColorBuffer + i * 4 * sizeof(unsigned char) + sizeof(unsigned char));
-		PointCloudData[i].B = *(unsigned char*)(ColorBuffer + i * 4 * sizeof(unsigned char) + sizeof(unsigned char) * 2);
-		PointCloudData[i].A = *(unsigned char*)(ColorBuffer + i * 4 * sizeof(unsigned char) + sizeof(unsigned char) * 3);
-	}
-
-	FEPointCloud* NewPointCloud = RESOURCE_MANAGER.RawDataToFEPointCloud(PointCloudData, "", FEUUID(), false);
-	NewPointCloud->SetAdvancedRenderingEnabled(true);
-	Object->EngineResource = NewPointCloud;
-	Object->AnalysisData = ExtractAdditionalGeometryData(NewPointCloud);
-
-	delete[] Buffer_8Byte;
 	delete[] PositionBuffer;
 	delete[] ColorBuffer;
+
+	FEPointCloud* NewPointCloud = RESOURCE_MANAGER.RawDataToFEPointCloud(PointCloudData, "", FEUUID(), false, true);
+	Object->EngineResource = NewPointCloud;
+	Object->AnalysisData = ExtractAdditionalGeometryData(PointCloudData, NewPointCloud->GetAABB());
+
+	delete[] Buffer_8Byte;
 }
 
 void AnalysisObjectManager::LoadLayersDataFromRUGFile(std::fstream& File, AnalysisObject* Object)
@@ -1806,6 +1811,9 @@ bool AnalysisObjectManager::LoadRUGFile_V0_9_1(std::string FilePath)
 		LOG.Add(std::string("Can't open file: ") + FilePath + " in function LoadRUGFile_V0_9_1.");
 		return false;
 	}
+
+	// Without it big arrays are read in blocks of 4 KB.
+	File.rdbuf()->pubsetbuf(nullptr, 1 << 17);
 
 	File.seekg(0, std::ios::end);
 	const std::streamsize FileSize = File.tellg();
