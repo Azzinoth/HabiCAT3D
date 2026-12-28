@@ -174,6 +174,8 @@ void MeasurementGrid::Init(FEAABB AABB, const float ResolutionInM)
 struct CellsBoundsAlongAxes
 {
 	std::vector<float> MinX, MaxX, MinY, MaxY, MinZ, MaxZ;
+	// Position strictly inside of such range is not in neighbour cells along the axis.
+	std::vector<glm::vec2> OwnRangeX, OwnRangeY, OwnRangeZ;
 
 	CellsBoundsAlongAxes(std::vector<std::vector<std::vector<GridNode>>>& Data)
 	{
@@ -194,6 +196,29 @@ struct CellsBoundsAlongAxes
 			MinZ.push_back(Data[0][0][k].AABB.GetMin().z);
 			MaxZ.push_back(Data[0][0][k].AABB.GetMax().z);
 		}
+
+		OwnRangeX = GetOwnRanges(MinX, MaxX);
+		OwnRangeY = GetOwnRanges(MinY, MaxY);
+		OwnRangeZ = GetOwnRanges(MinZ, MaxZ);
+	}
+
+	static std::vector<glm::vec2> GetOwnRanges(const std::vector<float>& Min, const std::vector<float>& Max)
+	{
+		std::vector<glm::vec2> Result;
+		for (size_t i = 0; i < Min.size(); i++)
+		{
+			Result.push_back(glm::vec2(i > 0 ? std::max(Min[i], Max[i - 1]) : Min[i],
+									   i + 1 < Min.size() ? std::min(Max[i], Min[i + 1]) : Max[i]));
+		}
+
+		return Result;
+	}
+
+	bool IsOnlyInCell(const glm::vec3& Point, const glm::ivec3& Cell) const
+	{
+		return static_cast<size_t>(Cell.x) < OwnRangeX.size() && Point.x > OwnRangeX[Cell.x].x && Point.x < OwnRangeX[Cell.x].y &&
+			   static_cast<size_t>(Cell.y) < OwnRangeY.size() && Point.y > OwnRangeY[Cell.y].x && Point.y < OwnRangeY[Cell.y].y &&
+			   static_cast<size_t>(Cell.z) < OwnRangeZ.size() && Point.z > OwnRangeZ[Cell.z].x && Point.z < OwnRangeZ[Cell.z].y;
 	}
 };
 
@@ -261,12 +286,26 @@ void MeasurementGrid::FillGridWithTrianglesDataThread(void* InputData, void* Out
 	CellElementCounter Counter;
 	std::vector<GridUpdateTask> Tasks;
 	Tasks.reserve(TriangleCount / 2);
+	auto AddTriangle = [&](size_t i, size_t j, size_t k, int TriangleIndex) {
+		AddElementToTasks(Tasks, i, j, k, TriangleIndex);
+		if (bOnlyCountElements)
+			Counter.Count(Data[i][j][k]);
+	};
+
 	for (int l = Input->FirstIndexInArray; l <= Input->LastIndexInArray; l++)
 	{
 		const std::array<glm::dvec3, 3> CurrentTriangle = CurrentMeshAnalysisData->Triangles[l];
 		const glm::vec3 FirstVertex = CurrentTriangle[0], SecondVertex = CurrentTriangle[1], ThirdVertex = CurrentTriangle[2];
 		const glm::vec3 TriangleMin = glm::min(glm::min(FirstVertex, SecondVertex), ThirdVertex);
 		const glm::vec3 TriangleMax = glm::max(glm::max(FirstVertex, SecondVertex), ThirdVertex);
+
+		// Most of triangles are completely inside of one cell.
+		const glm::ivec3 FirstCell = glm::ivec3((TriangleMin - GridMin) / CellSize);
+		if (CellsBounds.IsOnlyInCell(TriangleMin, FirstCell) && CellsBounds.IsOnlyInCell(TriangleMax, FirstCell))
+		{
+			AddTriangle(FirstCell.x, FirstCell.y, FirstCell.z, l);
+			continue;
+		}
 
 		int XEnd = static_cast<int>(Data.size());
 
@@ -323,11 +362,7 @@ void MeasurementGrid::FillGridWithTrianglesDataThread(void* InputData, void* Out
 						continue;
 
 					if (GEOMETRY.IsAABBIntersectTriangle(Data[i][j][k].AABB, CurrentTriangle))
-					{
-						AddElementToTasks(Tasks, i, j, k, l);
-						if (bOnlyCountElements)
-							Counter.Count(Data[i][j][k]);
-					}
+						AddTriangle(i, j, k, l);
 				}
 			}
 		}
@@ -528,6 +563,7 @@ void MeasurementGrid::FillGridWithPointsDataThread(void* InputData, void* Output
 	const glm::vec3 GridMin = Data[0][0][0].AABB.GetMin();
 	const glm::vec3 GridMax = Data.back().back().back().AABB.GetMax();
 	const CellsBoundsAlongAxes CellsBounds(Data);
+	const glm::ivec3 CellCount = glm::ivec3(Data.size(), Data[0].size(), Data[0][0].size());
 
 	const size_t PointCount = static_cast<size_t>(Input->LastIndexInArray - Input->FirstIndexInArray + 1);
 	const bool bCountPoints = Output != nullptr && bOnlyCountElements;
@@ -541,50 +577,26 @@ void MeasurementGrid::FillGridWithPointsDataThread(void* InputData, void* Output
 		float SumOfCellValues = 0.0f;
 		int CellsWithPoint = 0;
 
-		int XEnd = static_cast<int>(Data.size());
+		glm::ivec3 Begin = glm::ivec3((CurrentPoint - GridMin) / CellSize);
+		glm::ivec3 End = Begin + 1;
+		// Only points on borders of cells can be in several cells.
+		if (!CellsBounds.IsOnlyInCell(CurrentPoint, Begin))
+		{
+			Begin = glm::max(Begin - 1, 0);
+			End = glm::min(Begin + 3, CellCount);
+		}
 
-		float Distance = CurrentPoint.x - GridMin.x;
-		int XBegin = static_cast<int>(Distance / CellSize) - 1;
-		if (XBegin < 0)
-			XBegin = 0;
-
-		XEnd = XBegin + 3;
-		if (XEnd > Data.size())
-			XEnd = static_cast<int>(Data.size());
-
-		int YEnd = static_cast<int>(Data[0].size());
-
-		Distance = CurrentPoint.y - GridMin.y;
-		int YBegin = static_cast<int>(Distance / CellSize) - 1;
-		if (YBegin < 0)
-			YBegin = 0;
-
-		YEnd = YBegin + 3;
-		if (YEnd > Data[0].size())
-			YEnd = static_cast<int>(Data[0].size());
-
-		int ZEnd = static_cast<int>(Data[0][0].size());
-
-		Distance = CurrentPoint.z - GridMin.z;
-		int ZBegin = static_cast<int>(Distance / CellSize) - 1;
-		if (ZBegin < 0)
-			ZBegin = 0;
-
-		ZEnd = ZBegin + 3;
-		if (ZEnd > Data[0][0].size())
-			ZEnd = static_cast<int>(Data[0][0].size());
-
-		for (size_t i = XBegin; i < XEnd; i++)
+		for (int i = Begin.x; i < End.x; i++)
 		{
 			if (CurrentPoint.x < CellsBounds.MinX[i] || CurrentPoint.x > CellsBounds.MaxX[i])
 				continue;
 
-			for (size_t j = YBegin; j < YEnd; j++)
+			for (int j = Begin.y; j < End.y; j++)
 			{
 				if (CurrentPoint.y < CellsBounds.MinY[j] || CurrentPoint.y > CellsBounds.MaxY[j])
 					continue;
 
-				for (size_t k = ZBegin; k < ZEnd; k++)
+				for (int k = Begin.z; k < End.z; k++)
 				{
 					if (CurrentPoint.z < CellsBounds.MinZ[k] || CurrentPoint.z > CellsBounds.MaxZ[k])
 						continue;

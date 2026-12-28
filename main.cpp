@@ -234,6 +234,12 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
 {
 	//LOG.SetFileOutput(true);
 
+	// Without it Windows ignores requested timer resolution when all windows of the app are minimized or covered, and calculations become slower.
+	PROCESS_POWER_THROTTLING_STATE PowerThrottlingState = {};
+	PowerThrottlingState.Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION;
+	PowerThrottlingState.ControlMask = PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION;
+	SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &PowerThrottlingState, sizeof(PowerThrottlingState));
+
 	const auto ProcessorCount = THREAD_POOL.GetLogicalCoreCount();
 	const unsigned int HowManyToUse = ProcessorCount > 4 ? ProcessorCount - 2 : 1;
 
@@ -377,6 +383,15 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
 			ENGINE.BeginFrame();
 			ENGINE.Render();
 			ENGINE.EndFrame();
+
+			// Each jitter has several steps, without it every step would wait for the next frame.
+			const uint64_t FrameEndTime = TIME.GetTimeStamp(FE_TIME_RESOLUTION_MILLISECONDS);
+			while (JITTER_MANAGER.GetJitterDoneCount() != JITTER_MANAGER.GetJitterToDoCount() &&
+				   TIME.GetTimeStamp(FE_TIME_RESOLUTION_MILLISECONDS) - FrameEndTime < 20)
+			{
+				std::this_thread::sleep_for(std::chrono::milliseconds(1));
+				THREAD_POOL.Update();
+			}
 
 			if (!bIsGUITestModeRequested || !ENGINE.IsNotTerminated())
 				continue;

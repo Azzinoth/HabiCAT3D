@@ -498,7 +498,7 @@ private:
 	int TotalJitterIndex = 0;
 	int THREAD_COUNT = 0;
 	int JitterThreadFinishedCount = 0;
-	int JitterToDoCount = 4;
+	int JitterToDoCount = 0;
 	std::vector<float> CurrentlyUsedShifts;
 	int DebugJitterToDoCount = -1;
 	int GetDebugJitterToDoCount();

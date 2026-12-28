@@ -1,4 +1,5 @@
 #include "JitterManager.h"
+#include <timeapi.h>
 using namespace FocalEngine;
 
 JitterManager::JitterManager()
@@ -425,6 +426,7 @@ void JitterManager::OnCalculationsStart()
 	delete JITTER_MANAGER.LastUsedGrid;
 	JITTER_MANAGER.LastUsedGrid = nullptr;
 
+	timeBeginPeriod(1);
 	JITTER_MANAGER.Result.clear();
 	JITTER_MANAGER.PerJitterResult.clear();
 	JITTER_MANAGER.JitterDoneCount = 0;
@@ -442,6 +444,7 @@ void JitterManager::OnCalculationsStart()
 
 void JitterManager::OnCalculationsEnd()
 {
+	timeEndPeriod(1);
 	if (APPLICATION.GetMainWindow() != nullptr)
 		glfwMakeContextCurrent(APPLICATION.GetMainWindow()->GetGlfwWindow());
 

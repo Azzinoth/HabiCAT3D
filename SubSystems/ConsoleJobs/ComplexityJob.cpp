@@ -1,5 +1,4 @@
 #include "ComplexityJob.h"
-#include <timeapi.h>
 using namespace FocalEngine;
 
 ComplexityJob::ComplexityJob()
@@ -256,7 +255,6 @@ void ComplexityJob::WaitForJitterManager()
 		return;
 	}
 
-	timeBeginPeriod(1);
 	while (JITTER_MANAGER.GetJitterDoneCount() != JITTER_MANAGER.GetJitterToDoCount())
 	{
 		float Progress = JITTER_MANAGER.GetProgress();
@@ -265,7 +263,6 @@ void ComplexityJob::WaitForJitterManager()
 		std::this_thread::sleep_for(std::chrono::milliseconds(1));
 		THREAD_POOL.Update();
 	}
-	timeEndPeriod(1);
 }
 
 bool ComplexityJob::SetGridResolution()
