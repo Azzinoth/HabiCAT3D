@@ -124,6 +124,7 @@ This project uses the following third-party libraries:
 2) **CGAL**: Some parts of CGAL are available under the LGPL, whereas other parts are under the GPL. The full license text can be found at [CGAL's GitHub repository](https://github.com/CGAL/cgal/blob/master/Installation/LICENSE) or [CGAL's webpage](https://www.cgal.org/license.html).
 3) **boost**: This library is licensed under Boost Software License. The full license text can be found at [boost's GitHub repository](https://github.com/boostorg/boost/blob/master/LICENSE_1_0.txt)
 4) **Eigen**: This library is part of CGAL.
-5) **GDAL**: This library is licensed under MIT License. The full license text can be found at [GDAL's GitHub repository](https://github.com/OSGeo/gdal?tab=License-1-ov-file#readme)
+5) **GDAL**: Used through GDALPlugin. This library is licensed under MIT License. The full license text can be found at [GDAL's GitHub repository](https://github.com/OSGeo/gdal?tab=License-1-ov-file#readme)
 6) **FESceneGraphUI**: This library is licensed under MIT License. The full license text can be found at [FESceneGraphUI's GitHub repository](https://github.com/Azzinoth/FESceneGraphUI/blob/main/LICENSE)
-7) **LASzip**: This library is licensed under Apache License 2.0. The full license text can be found at [LASzip's GitHub repository](https://github.com/LASzip/LASzip/blob/master/COPYING.txt)
+7) **LASzip**: Used through LASPlugin. This library is licensed under Apache License 2.0. The full license text can be found at [LASzip's GitHub repository](https://github.com/LASzip/LASzip/blob/master/COPYING.txt)
+8) **Zstandard (zstd)**: This library is dual-licensed under BSD License or GPLv2, it is used here under BSD License. The full license text can be found at [zstd's GitHub repository](https://github.com/meta/zstd/blob/dev/LICENSE)

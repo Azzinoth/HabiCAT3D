@@ -1244,6 +1244,12 @@ void AnalysisObjectManager::SaveAnalysisDataToRUGFile(std::fstream& File, Analys
 	}
 }
 
+template <typename ElementType>
+static void WriteRUGArray(std::fstream& File, const std::vector<ElementType>& Data, size_t ElementCount, size_t ValuesPerElement)
+{
+	WriteCompressedRUGArray(File, Data.data(), sizeof(ElementType) * ElementCount, sizeof(ElementType), ValuesPerElement);
+}
+
 void AnalysisObjectManager::SaveMeshDataToRUGFile(std::fstream& File, AnalysisObject* Object)
 {
 	MeshAnalysisData* CurrentMeshAnalysisData = Object->GetMeshAnalysisData();
@@ -1259,37 +1265,37 @@ void AnalysisObjectManager::SaveMeshDataToRUGFile(std::fstream& File, AnalysisOb
 	int Count = static_cast<int>(CurrentMeshAnalysisData->Vertices.size());
 	File.write((char*)&Count, sizeof(int));
 	DebugWrittenBytes += sizeof(int);
-	File.write((char*)CurrentMeshAnalysisData->Vertices.data(), sizeof(double) * Count);
+	WriteRUGArray(File, CurrentMeshAnalysisData->Vertices, Count, 3);
 	DebugWrittenBytes += sizeof(double) * Count;
 
 	Count = static_cast<int>(CurrentMeshAnalysisData->Colors.size());
 	File.write((char*)&Count, sizeof(int));
 	DebugWrittenBytes += sizeof(int);
-	File.write((char*)CurrentMeshAnalysisData->Colors.data(), sizeof(float) * Count);
+	WriteRUGArray(File, CurrentMeshAnalysisData->Colors, Count, 3);
 	DebugWrittenBytes += sizeof(float) * Count;
 
 	Count = static_cast<int>(CurrentMeshAnalysisData->UVs.size());
 	File.write((char*)&Count, sizeof(int));
 	DebugWrittenBytes += sizeof(int);
-	File.write((char*)CurrentMeshAnalysisData->UVs.data(), sizeof(float) * Count);
+	WriteRUGArray(File, CurrentMeshAnalysisData->UVs, Count, 2);
 	DebugWrittenBytes += sizeof(float) * Count;
 
 	Count = static_cast<int>(CurrentMeshAnalysisData->Normals.size());
 	File.write((char*)&Count, sizeof(int));
 	DebugWrittenBytes += sizeof(int);
-	File.write((char*)CurrentMeshAnalysisData->Normals.data(), sizeof(float) * Count);
+	WriteRUGArray(File, CurrentMeshAnalysisData->Normals, Count, 3);
 	DebugWrittenBytes += sizeof(float) * Count;
 
 	Count = static_cast<int>(CurrentMeshAnalysisData->Tangents.size());
 	File.write((char*)&Count, sizeof(int));
 	DebugWrittenBytes += sizeof(int);
-	File.write((char*)CurrentMeshAnalysisData->Tangents.data(), sizeof(float) * Count);
+	WriteRUGArray(File, CurrentMeshAnalysisData->Tangents, Count, 3);
 	DebugWrittenBytes += sizeof(float) * Count;
 
 	Count = static_cast<int>(CurrentMeshAnalysisData->Indices.size());
 	File.write((char*)&Count, sizeof(int));
 	DebugWrittenBytes += sizeof(int);
-	File.write((char*)CurrentMeshAnalysisData->Indices.data(), sizeof(int) * Count);
+	WriteRUGArray(File, CurrentMeshAnalysisData->Indices, Count, 3);
 	DebugWrittenBytes += sizeof(int) * Count;
 
 	FEAABB CurrentAABB = CurrentMeshAnalysisData->GetAABB();
@@ -1326,7 +1332,7 @@ void AnalysisObjectManager::SavePointCloudToRUGFile(std::fstream& File, Analysis
 	}
 
 	File.write((char*)&Count, sizeof(size_t));
-	File.write((char*)Positions.data(), sizeof(float) * Count);
+	WriteRUGArray(File, Positions, Count, 3);
 
 	Count = Vertices.size() * 4;
 	std::vector<unsigned char> Colors(Count);
@@ -1339,7 +1345,7 @@ void AnalysisObjectManager::SavePointCloudToRUGFile(std::fstream& File, Analysis
 	}
 
 	File.write((char*)&Count, sizeof(size_t));
-	File.write((char*)Colors.data(), sizeof(unsigned char) * Count);
+	WriteRUGArray(File, Colors, Count, 4);
 }
 
 void AnalysisObjectManager::SaveLayersDataToRUGFile(std::fstream& File, AnalysisObject* Object)
@@ -1399,14 +1405,14 @@ void AnalysisObjectManager::SaveLayersDataToRUGFile(std::fstream& File, Analysis
 			File.write((char*)&ElementPerLayerCount, sizeof(int));
 			for (size_t j = 0; j < InterpolationData->RawData.size(); j++)
 			{
-				File.write((char*)InterpolationData->RawData[j].data(), sizeof(float) * ElementPerLayerCount);
+				WriteRUGArray(File, InterpolationData->RawData[j], ElementPerLayerCount, 1);
 			}
 		}
 		else
 		{
 			Count = static_cast<int>(CurrentLayer->ElementsToData.size());
 			File.write((char*)&Count, sizeof(int));
-			File.write((char*)CurrentLayer->ElementsToData.data(), sizeof(float) * Count);
+			WriteRUGArray(File, CurrentLayer->ElementsToData, Count, 1);
 		}
 
 		Count = CurrentLayer->DebugInfo != nullptr;
@@ -1555,11 +1561,11 @@ bool AnalysisObjectManager::SaveToRUGFile(std::string FilePath)
 }
 
 template <typename ElementType>
-static void AddArrayFromRUGFile(std::fstream& File, std::vector<ElementType>& Destination, RUGArrayReader& Reader)
+static void AddArrayFromRUGFile(std::fstream& File, std::vector<ElementType>& Destination, size_t ValuesPerElement, RUGArrayReader& Reader)
 {
 	int ElementCount = 0;
 	File.read(reinterpret_cast<char*>(&ElementCount), sizeof(int));
-	Reader.AddArray(File, Destination, ElementCount);
+	Reader.AddArray(File, Destination, ElementCount, ValuesPerElement);
 }
 
 void AnalysisObjectManager::LoadMeshDataFromRUGFile(std::fstream& File, AnalysisObject* Object, RUGArrayReader& Reader)
@@ -1568,12 +1574,12 @@ void AnalysisObjectManager::LoadMeshDataFromRUGFile(std::fstream& File, Analysis
 
 	MeshAnalysisData* NewAnalysisData = new MeshAnalysisData();
 	Object->AnalysisData = NewAnalysisData;
-	AddArrayFromRUGFile(File, NewAnalysisData->Vertices, Reader);
-	AddArrayFromRUGFile(File, NewAnalysisData->Colors, Reader);
-	AddArrayFromRUGFile(File, NewAnalysisData->UVs, Reader);
-	AddArrayFromRUGFile(File, NewAnalysisData->Normals, Reader);
-	AddArrayFromRUGFile(File, NewAnalysisData->Tangents, Reader);
-	AddArrayFromRUGFile(File, NewAnalysisData->Indices, Reader);
+	AddArrayFromRUGFile(File, NewAnalysisData->Vertices, 3, Reader);
+	AddArrayFromRUGFile(File, NewAnalysisData->Colors, 3, Reader);
+	AddArrayFromRUGFile(File, NewAnalysisData->UVs, 2, Reader);
+	AddArrayFromRUGFile(File, NewAnalysisData->Normals, 3, Reader);
+	AddArrayFromRUGFile(File, NewAnalysisData->Tangents, 3, Reader);
+	AddArrayFromRUGFile(File, NewAnalysisData->Indices, 3, Reader);
 
 	// AABB is calculated from vertices.
 	File.seekg(sizeof(float) * 6, std::ios::cur);
@@ -1608,7 +1614,7 @@ void AnalysisObjectManager::LoadPointCloudDataFromRUGFile(std::fstream& File, An
 	const size_t PositionSize = sizeof(float) * 3;
 	size_t PositionFloatCount = 0;
 	File.read(reinterpret_cast<char*>(&PositionFloatCount), sizeof(size_t));
-	Reader.AddArray(File, PositionFloatCount * sizeof(float), [&Points, PositionFloatCount]() { Points.resize(PositionFloatCount / 3); }, [&Points, PositionSize](size_t ByteOffset, const char* Data, size_t ByteCount) {
+	Reader.AddArray(File, PositionFloatCount * sizeof(float), sizeof(float), 3, [&Points, PositionFloatCount]() { Points.resize(PositionFloatCount / 3); }, [&Points, PositionSize](size_t ByteOffset, const char* Data, size_t ByteCount) {
 		for (size_t i = 0; i < ByteCount / PositionSize; i++)
 			std::memcpy(&Points[ByteOffset / PositionSize + i].X, Data + i * PositionSize, PositionSize);
 	});
@@ -1616,7 +1622,7 @@ void AnalysisObjectManager::LoadPointCloudDataFromRUGFile(std::fstream& File, An
 	const size_t ColorSize = sizeof(unsigned char) * 4;
 	size_t ColorByteCount = 0;
 	File.read(reinterpret_cast<char*>(&ColorByteCount), sizeof(size_t));
-	Reader.AddArray(File, ColorByteCount, []() {}, [&Points, ColorSize](size_t ByteOffset, const char* Data, size_t ByteCount) {
+	Reader.AddArray(File, ColorByteCount, 1, 4, []() {}, [&Points, ColorSize](size_t ByteOffset, const char* Data, size_t ByteCount) {
 		const size_t FirstIndex = ByteOffset / ColorSize;
 		for (size_t i = 0; i < ByteCount / ColorSize && FirstIndex + i < Points.size(); i++)
 			std::memcpy(&Points[FirstIndex + i].R, Data + i * ColorSize, ColorSize);
@@ -1672,7 +1678,7 @@ void AnalysisObjectManager::LoadLayersDataFromRUGFile(std::fstream& File, Analys
 			Object->Layers[i]->InterpolationData->RawData.resize(Object->Layers[i]->InterpolationData->UsedLayerIDs.size());
 			for (size_t j = 0; j < Object->Layers[i]->InterpolationData->UsedLayerIDs.size(); j++)
 			{
-				Reader.AddArray(File, Object->Layers[i]->InterpolationData->RawData[j], ElementPerLayerCount);
+				Reader.AddArray(File, Object->Layers[i]->InterpolationData->RawData[j], ElementPerLayerCount, 1);
 			}
 		}
 		else
@@ -1680,7 +1686,7 @@ void AnalysisObjectManager::LoadLayersDataFromRUGFile(std::fstream& File, Analys
 			// ElementsToData
 			File.read(Buffer, 4);
 			const int ElementsToDataCout = *(int*)Buffer;
-			Reader.AddArray(File, Object->Layers[i]->ElementsToData, ElementsToDataCout);
+			Reader.AddArray(File, Object->Layers[i]->ElementsToData, ElementsToDataCout, 1);
 		}
 
 		// Debug info.
@@ -1697,7 +1703,7 @@ void AnalysisObjectManager::LoadLayersDataFromRUGFile(std::fstream& File, Analys
 }
 
 // Goes over all sizes in the file without reading the big arrays.
-static bool AreAllPartsInRUGFile(std::fstream& File, const std::streamsize FileSize)
+static bool AreAllPartsInRUGFile(std::fstream& File, const std::streamsize FileSize, const bool bCompressed)
 {
 	const std::streampos StartPosition = File.tellg();
 	bool bAllPartsFit = true;
@@ -1735,6 +1741,26 @@ static bool AreAllPartsInRUGFile(std::fstream& File, const std::streamsize FileS
 		return bAllPartsFit ? Count : 0;
 	};
 
+	auto SkipBigArray = [&](size_t ElementCount, size_t ElementSize) {
+		if (!bCompressed)
+		{
+			SkipArray(ElementCount, ElementSize);
+			return;
+		}
+
+		// Filter and sizes of all pieces are in front of the compressed data.
+		ReadInt();
+		bAllPartsFit = bAllPartsFit && ElementCount / RUG_PIECE_SIZE <= static_cast<size_t>(FileSize);
+		size_t StoredByteCount = 0;
+		for (size_t ByteOffset = 0; bAllPartsFit && ByteOffset < ElementCount * ElementSize; ByteOffset += RUG_PIECE_SIZE)
+		{
+			const size_t StoredPieceSize = ReadCount();
+			bAllPartsFit = bAllPartsFit && StoredPieceSize > 0 && StoredPieceSize <= std::min(RUG_PIECE_SIZE, ElementCount * ElementSize - ByteOffset);
+			StoredByteCount += StoredPieceSize;
+		}
+		SkipArray(StoredByteCount, 1);
+	};
+
 	auto SkipString = [&]() { SkipArray(ReadCount(), 1); };
 
 	const size_t ObjectCount = ReadBigCount();
@@ -1751,18 +1777,18 @@ static bool AreAllPartsInRUGFile(std::fstream& File, const std::streamsize FileS
 		SkipArray(3, sizeof(double));
 		if (ObjectType == DATA_SOURCE_TYPE::MESH)
 		{
-			SkipArray(ReadCount(), sizeof(double));
+			SkipBigArray(ReadCount(), sizeof(double));
 			// Colors, UVs, normals, tangents and indices.
 			for (size_t j = 0; j < 5; j++)
-				SkipArray(ReadCount(), 4);
+				SkipBigArray(ReadCount(), 4);
 			// AABB.
 			SkipArray(6, sizeof(float));
 		}
 		else
 		{
 			bAllPartsFit = bAllPartsFit && ObjectType == DATA_SOURCE_TYPE::POINT_CLOUD;
-			SkipArray(ReadBigCount(), sizeof(float));
-			SkipArray(ReadBigCount(), sizeof(unsigned char));
+			SkipBigArray(ReadBigCount(), sizeof(float));
+			SkipBigArray(ReadBigCount(), sizeof(unsigned char));
 		}
 
 		const int LayerCount = ReadCount();
@@ -1789,7 +1815,7 @@ static bool AreAllPartsInRUGFile(std::fstream& File, const std::streamsize FileS
 
 			const int ValueCount = ReadCount();
 			for (int k = 0; k < ArrayCount && bAllPartsFit; k++)
-				SkipArray(ValueCount, sizeof(float));
+				SkipBigArray(ValueCount, sizeof(float));
 
 			const int DebugEntryCount = ReadInt() != 0 ? ReadCount() : 0;
 			for (int k = 0; k < DebugEntryCount && bAllPartsFit; k++)
@@ -1856,7 +1882,8 @@ bool AnalysisObjectManager::LoadRUGFile_V0_9_1(std::string FilePath)
 		return false;
 	}
 
-	if (!AreAllPartsInRUGFile(File, FileSize))
+	const bool bCompressed = Version > 0.95f - 0.0001f;
+	if (!AreAllPartsInRUGFile(File, FileSize, bCompressed))
 	{
 		LOG.Add(std::string("Can't load file: ") + FilePath + " in function LoadRUGFile_V0_9_1. File is damaged or has an unsupported layout!");
 		delete[] Buffer32;
@@ -1916,8 +1943,8 @@ bool AnalysisObjectManager::LoadRUGFile_V0_9_1(std::string FilePath)
 		const int VisibleInScene = *(int*)Buffer32;
 
 		std::vector<FEPointCloudVertex> Points;
-		RUGArrayReader GeometryReader(FilePath);
-		RUGArrayReader LayersReader(FilePath);
+		RUGArrayReader GeometryReader(FilePath, bCompressed);
+		RUGArrayReader LayersReader(FilePath, bCompressed);
 		switch (ObjectType)
 		{
 			case DATA_SOURCE_TYPE::MESH:

@@ -298,8 +298,13 @@ add_executable(HabiCAT3D WIN32
 						 ${Tests_AnalysisObject_SRC}
 )
 
+add_library(zstd STATIC ThirdParty/zstd/zstd.c ThirdParty/zstd/zstd.h)
+target_include_directories(zstd PUBLIC ThirdParty/zstd)
+target_compile_options(zstd PRIVATE /W0 $<IF:$<CONFIG:Debug>,/MTd,/MT>)
+
 target_link_libraries(HabiCAT3D
 	PRIVATE
+		zstd
 		FEBasicApplication
 		FocalEngine
 		FESceneGraphUI
