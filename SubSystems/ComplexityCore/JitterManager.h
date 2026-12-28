@@ -436,6 +436,8 @@ public:
 	float GetLowestPossibleResolution();
 	float GetHighestPossibleResolution();
 
+	// Should be called while jitters are calculated, starts next jitter when cells of the current one are ready. Returns true if it was done.
+	bool Update();
 	int GetJitterDoneCount();
 	int GetJitterToDoCount();
 
@@ -495,9 +497,9 @@ private:
 		
 	int JitterDoneCount = 0;
 	int CurrentJitterIndex = 0;
-	int TotalJitterIndex = 0;
-	int THREAD_COUNT = 0;
-	int JitterThreadFinishedCount = 0;
+	std::vector<FEUUID> CalculationThreadIDs;
+	std::atomic<int> RunningCalculationThreadCount = 0;
+	bool bCellsAreInCalculation = false;
 	int JitterToDoCount = 0;
 	std::vector<float> CurrentlyUsedShifts;
 	int DebugJitterToDoCount = -1;
@@ -546,9 +548,8 @@ private:
 	std::vector<GridNode*> NodesToCalculate;
 	std::atomic<size_t> NextNodeToCalculateIndex = 0;
 
-	static void CalculationThread(void* InputData, void* OutputData);
+	static void CalculationThread();
 	void AfterAllCurrentJitterThreadsFinished();
-	static void GatherCalculationThreadWork(void* OutputData);
 
 	void RunNextJitter();
 };

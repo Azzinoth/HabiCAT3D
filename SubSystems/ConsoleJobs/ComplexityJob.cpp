@@ -250,7 +250,10 @@ void ComplexityJob::WaitForJitterManager()
 	if (APPLICATION.GetMainWindow() != nullptr)
 	{
 		while (JITTER_MANAGER.GetJitterDoneCount() != JITTER_MANAGER.GetJitterToDoCount() && ENGINE.IsNotTerminated())
+		{
 			RenderOneFrame();
+			JITTER_MANAGER.Update();
+		}
 
 		return;
 	}
@@ -260,8 +263,8 @@ void ComplexityJob::WaitForJitterManager()
 		float Progress = JITTER_MANAGER.GetProgress();
 		std::cout << "\rProgress: " << std::to_string(Progress * 100.0f) << " %" << std::flush;
 
-		std::this_thread::sleep_for(std::chrono::milliseconds(1));
-		THREAD_POOL.Update();
+		if (!JITTER_MANAGER.Update())
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
 	}
 }
 

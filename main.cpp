@@ -389,8 +389,8 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
 			while (JITTER_MANAGER.GetJitterDoneCount() != JITTER_MANAGER.GetJitterToDoCount() &&
 				   TIME.GetTimeStamp(FE_TIME_RESOLUTION_MILLISECONDS) - FrameEndTime < 20)
 			{
-				std::this_thread::sleep_for(std::chrono::milliseconds(1));
-				THREAD_POOL.Update();
+				if (!JITTER_MANAGER.Update())
+					std::this_thread::sleep_for(std::chrono::milliseconds(1));
 			}
 
 			if (!bIsGUITestModeRequested || !ENGINE.IsNotTerminated())

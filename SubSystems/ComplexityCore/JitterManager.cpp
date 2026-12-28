@@ -118,28 +118,44 @@ int JitterManager::GetJitterToDoCount()
 	return JitterToDoCount;
 }
 
-void JitterManager::CalculationThread(void* InputData, void* OutputData)
+void JitterManager::CalculationThread()
 {
-	while (true)
+	try
 	{
-		const size_t NodeIndex = JITTER_MANAGER.NextNodeToCalculateIndex.fetch_add(1);
-		if (NodeIndex >= JITTER_MANAGER.NodesToCalculate.size())
-			break;
+		while (true)
+		{
+			const size_t NodeIndex = JITTER_MANAGER.NextNodeToCalculateIndex.fetch_add(1);
+			if (NodeIndex >= JITTER_MANAGER.NodesToCalculate.size())
+				break;
 
-		JITTER_MANAGER.CurrentFunc(JITTER_MANAGER.NodesToCalculate[NodeIndex]);
+			JITTER_MANAGER.CurrentFunc(JITTER_MANAGER.NodesToCalculate[NodeIndex]);
+		}
 	}
+	catch (const std::exception& Exception)
+	{
+		LOG.Add(std::string("Exception in calculation of a cell: ") + Exception.what(), "JITTER_MANAGER", FE_LOG_ERROR);
+	}
+	catch (...)
+	{
+		LOG.Add("Unknown exception in calculation of a cell.", "JITTER_MANAGER", FE_LOG_ERROR);
+	}
+
 	CELL_FUNCTION_MEMORY = CellFunctionMemory();
+	JITTER_MANAGER.RunningCalculationThreadCount--;
 }
 
-void JitterManager::GatherCalculationThreadWork(void* OutputData)
+bool JitterManager::Update()
 {
-	JITTER_MANAGER.JitterThreadFinishedCount++;
-	JITTER_MANAGER.TotalJitterIndex++;
-	if (JITTER_MANAGER.JitterThreadFinishedCount >= JITTER_MANAGER.THREAD_COUNT)
-	{
-		JITTER_MANAGER.JitterThreadFinishedCount = 0;
-		JITTER_MANAGER.AfterAllCurrentJitterThreadsFinished();
-	}
+	if (!bCellsAreInCalculation || RunningCalculationThreadCount > 0)
+		return false;
+
+	for (size_t i = 0; i < CalculationThreadIDs.size(); i++)
+		THREAD_POOL.RemoveLightThread(CalculationThreadIDs[i]);
+	CalculationThreadIDs.clear();
+
+	bCellsAreInCalculation = false;
+	AfterAllCurrentJitterThreadsFinished();
+	return true;
 }
 
 uint64_t JitterManager::GetTimeToFinishInMS()
@@ -285,8 +301,6 @@ void JitterManager::RunNextJitter()
 	if (ActiveObject == nullptr)
 		return;
 
-	JitterThreadFinishedCount = 0;
-
 	ShiftX = CurrentlyUsedShifts[CurrentJitterIndex * 4];
 	ShiftY = CurrentlyUsedShifts[CurrentJitterIndex * 4 + 1];
 	ShiftZ = CurrentlyUsedShifts[CurrentJitterIndex * 4 + 2];
@@ -307,7 +321,7 @@ void JitterManager::RunNextJitter()
 	ActiveObject->GetType() == DATA_SOURCE_TYPE::MESH ? Grid->FillCellsWithTriangleInfo() : Grid->FillCellsWithPointInfo();
 
 	NodesToCalculate.clear();
-	for (size_t i = 0; i < Grid->Data.size(); i++)
+	for (size_t i = 0; i < Grid->Data.size() && !bOnlyCountElements; i++)
 	{
 		for (size_t j = 0; j < Grid->Data[i].size(); j++)
 		{
@@ -321,13 +335,13 @@ void JitterManager::RunNextJitter()
 
 	NextNodeToCalculateIndex = 0;
 	NodesCalculationStartTime = TIME.GetTimeStamp(FE_TIME_RESOLUTION_NANOSECONDS);
-	THREAD_COUNT = static_cast<int>(std::min<size_t>(THREAD_POOL.GetThreadCount(), NodesToCalculate.size()));
-	if (THREAD_COUNT < 1)
-		THREAD_COUNT = 1;
-
-	for (int i = 0; i < THREAD_COUNT; i++)
+	RunningCalculationThreadCount = static_cast<int>(std::min<size_t>(THREAD_POOL.GetThreadCount(), NodesToCalculate.size()));
+	bCellsAreInCalculation = true;
+	CalculationThreadIDs.resize(RunningCalculationThreadCount);
+	for (size_t i = 0; i < CalculationThreadIDs.size(); i++)
 	{
-		THREAD_POOL.Execute(CalculationThread, nullptr, nullptr, GatherCalculationThreadWork);
+		CalculationThreadIDs[i] = THREAD_POOL.CreateLightThread();
+		THREAD_POOL.ExecuteLightThread(CalculationThreadIDs[i], CalculationThread);
 	}
 }
 
@@ -451,7 +465,6 @@ void JitterManager::OnCalculationsEnd()
 	std::vector<unsigned char>().swap(JITTER_MANAGER.CorrectValuesCounters);
 	JITTER_MANAGER.IgnoreValueFunc = nullptr;
 	JITTER_MANAGER.FallbackValue = 1.0f;
-	JITTER_MANAGER.TotalJitterIndex = 0;
 
 	AnalysisObject* ActiveObject = ANALYSIS_OBJECT_MANAGER.GetActiveAnalysisObject();
 	if (ActiveObject == nullptr)
