@@ -527,43 +527,61 @@ void AnalysisObjectManager::LoadResource(std::string FilePath)
 			return;
 		}
 
-		const LASPluginInterface::FileData* LoadedData = LASPlugin->ReadFile(FilePath);
-		if (LoadedData == nullptr)
+		std::vector<FEPointCloudVertex> Vertices;
+		LASPluginInterface::FileHeader Header;
+		const bool bPointsWereRead = LASPlugin->ReadPoints(FilePath, Header, [&](size_t PointCount) { Vertices.resize(PointCount); }, [&](size_t Index, const int32_t* RawPosition, const uint16_t* Color) {
+			// Coordinates of the file are kept as integers until center of the point cloud is known.
+			std::memcpy(&Vertices[Index].X, RawPosition, sizeof(int32_t) * 3);
+
+			// Same conversion as LASPlugin uses on import.
+			if (Color != nullptr)
+			{
+				Vertices[Index].R = static_cast<unsigned char>(Color[0] / float(1 << 16) * 255);
+				Vertices[Index].G = static_cast<unsigned char>(Color[1] / float(1 << 16) * 255);
+				Vertices[Index].B = static_cast<unsigned char>(Color[2] / float(1 << 16) * 255);
+			}
+		});
+
+		if (!bPointsWereRead)
 			return;
 
-		const size_t PointCount = LoadedData->Positions.size() / 3;
+		auto GetPosition = [&](size_t Index) {
+			int32_t RawPosition[3];
+			std::memcpy(RawPosition, &Vertices[Index].X, sizeof(RawPosition));
+			return glm::dvec3(RawPosition[0] * Header.ScaleFactor[0] + Header.Offset[0], RawPosition[1] * Header.ScaleFactor[1] + Header.Offset[1], RawPosition[2] * Header.ScaleFactor[2] + Header.Offset[2]);
+		};
+
 		glm::dvec3 Min = glm::dvec3(std::numeric_limits<double>::max());
 		glm::dvec3 Max = glm::dvec3(-std::numeric_limits<double>::max());
-		for (size_t i = 0; i < PointCount; i++)
-		{
-			const glm::dvec3 Position = glm::dvec3(LoadedData->Positions[i * 3], LoadedData->Positions[i * 3 + 1], LoadedData->Positions[i * 3 + 2]);
-			Min = glm::min(Min, Position);
-			Max = glm::max(Max, Position);
-		}
+		std::mutex MinMaxMutex;
+		RunOnRangesInThreads(Vertices.size(), [&](size_t FirstIndex, size_t EndIndex) {
+			glm::dvec3 RangeMin = glm::dvec3(std::numeric_limits<double>::max());
+			glm::dvec3 RangeMax = glm::dvec3(-std::numeric_limits<double>::max());
+			for (size_t i = FirstIndex; i < EndIndex; i++)
+			{
+				const glm::dvec3 Position = GetPosition(i);
+				RangeMin = glm::min(RangeMin, Position);
+				RangeMax = glm::max(RangeMax, Position);
+			}
+
+			std::lock_guard<std::mutex> Lock(MinMaxMutex);
+			Min = glm::min(Min, RangeMin);
+			Max = glm::max(Max, RangeMax);
+		});
 
 		glm::dvec3 Extent = Max - Min;
 		glm::dvec3 Center = Min + Extent / 2.0;
 
 		// The centered coordinates are truncated to float because point cloud on GPU uses floats.
-		std::vector<FEPointCloudVertex> Vertices(PointCount);
-		RunOnRangesInThreads(PointCount, [&](size_t FirstIndex, size_t EndIndex) {
+		RunOnRangesInThreads(Vertices.size(), [&](size_t FirstIndex, size_t EndIndex) {
 			for (size_t i = FirstIndex; i < EndIndex; i++)
 			{
-				Vertices[i].X = static_cast<float>(LoadedData->Positions[i * 3] - Center.x);
-				Vertices[i].Y = static_cast<float>(LoadedData->Positions[i * 3 + 1] - Center.y);
-				Vertices[i].Z = static_cast<float>(LoadedData->Positions[i * 3 + 2] - Center.z);
-
-				// Same conversion as LASPlugin uses on import.
-				if (!LoadedData->Colors.empty())
-				{
-					Vertices[i].R = static_cast<unsigned char>(LoadedData->Colors[i * 3] / float(1 << 16) * 255);
-					Vertices[i].G = static_cast<unsigned char>(LoadedData->Colors[i * 3 + 1] / float(1 << 16) * 255);
-					Vertices[i].B = static_cast<unsigned char>(LoadedData->Colors[i * 3 + 2] / float(1 << 16) * 255);
-				}
+				const glm::dvec3 Position = GetPosition(i);
+				Vertices[i].X = static_cast<float>(Position.x - Center.x);
+				Vertices[i].Y = static_cast<float>(Position.y - Center.y);
+				Vertices[i].Z = static_cast<float>(Position.z - Center.z);
 			}
 		});
-
-		LASPlugin->ReleaseLastLoadedData();
 
 		FEAABB PointCloudAABB = FEAABB(Min - Center, Max - Center);
 
