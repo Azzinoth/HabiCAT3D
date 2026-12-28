@@ -1486,7 +1486,6 @@ void AnalysisObjectManager::LoadAnnotationsDataFromRUGFile(std::fstream& File, A
 	NewAnnotationData->PerElementID.resize(VectorSize);
 	File.read((char*)NewAnnotationData->PerElementID.data(), VectorSize * sizeof(int));
 
-	ANNOTATION_MANAGER.InitalizeBuffer(NewAnnotationData);
 	ANNOTATION_MANAGER.UpdateBuffer(NewAnnotationData);
 }
 
@@ -1556,104 +1555,75 @@ bool AnalysisObjectManager::SaveToRUGFile(std::string FilePath)
 }
 
 template <typename ElementType>
-static void ReadArrayFromRUGFile(std::fstream& File, std::vector<ElementType>& Destination)
+static void AddArrayFromRUGFile(std::fstream& File, std::vector<ElementType>& Destination, RUGArrayReader& Reader)
 {
 	int ElementCount = 0;
 	File.read(reinterpret_cast<char*>(&ElementCount), sizeof(int));
-	Destination.resize(ElementCount);
-	File.read(reinterpret_cast<char*>(Destination.data()), sizeof(ElementType) * Destination.size());
+	Reader.AddArray(File, Destination, ElementCount);
 }
 
-void AnalysisObjectManager::LoadMeshDataFromRUGFile(std::fstream& File, AnalysisObject* Object)
+void AnalysisObjectManager::LoadMeshDataFromRUGFile(std::fstream& File, AnalysisObject* Object, RUGArrayReader& Reader)
 {
 	File.read(reinterpret_cast<char*>(&Object->AppliedShift), sizeof(glm::dvec3));
 
 	MeshAnalysisData* NewAnalysisData = new MeshAnalysisData();
-	ReadArrayFromRUGFile(File, NewAnalysisData->Vertices);
-	ReadArrayFromRUGFile(File, NewAnalysisData->Colors);
-	ReadArrayFromRUGFile(File, NewAnalysisData->UVs);
-	ReadArrayFromRUGFile(File, NewAnalysisData->Normals);
-	ReadArrayFromRUGFile(File, NewAnalysisData->Tangents);
-	ReadArrayFromRUGFile(File, NewAnalysisData->Indices);
+	Object->AnalysisData = NewAnalysisData;
+	AddArrayFromRUGFile(File, NewAnalysisData->Vertices, Reader);
+	AddArrayFromRUGFile(File, NewAnalysisData->Colors, Reader);
+	AddArrayFromRUGFile(File, NewAnalysisData->UVs, Reader);
+	AddArrayFromRUGFile(File, NewAnalysisData->Normals, Reader);
+	AddArrayFromRUGFile(File, NewAnalysisData->Tangents, Reader);
+	AddArrayFromRUGFile(File, NewAnalysisData->Indices, Reader);
 
 	// AABB is calculated from vertices.
 	File.seekg(sizeof(float) * 6, std::ios::cur);
+}
 
-	// Layers are the next part of the file, reading them does not need OpenGL.
-	const FEUUID LayersThreadID = THREAD_POOL.CreateLightThread();
-	THREAD_POOL.ExecuteLightThread(LayersThreadID, [&]() { LoadLayersDataFromRUGFile(File, Object); });
-
+void AnalysisObjectManager::CreateMeshFromRUGFileData(AnalysisObject* Object)
+{
+	MeshAnalysisData* AnalysisData = Object->GetMeshAnalysisData();
 	const FEUUID GeometryThreadID = THREAD_POOL.CreateLightThread();
-	THREAD_POOL.ExecuteLightThread(GeometryThreadID, [&]() { CalculateGeometryData(NewAnalysisData); });
+	THREAD_POOL.ExecuteLightThread(GeometryThreadID, [&]() { CalculateGeometryData(AnalysisData); });
 
-	std::vector<float> FloatVertices(NewAnalysisData->Vertices.size());
+	std::vector<float> FloatVertices(AnalysisData->Vertices.size());
 	for (size_t i = 0; i < FloatVertices.size(); i++)
-		FloatVertices[i] = static_cast<float>(NewAnalysisData->Vertices[i]);
+		FloatVertices[i] = static_cast<float>(AnalysisData->Vertices[i]);
 
 	Object->EngineResource = RESOURCE_MANAGER.RawDataToMesh(FloatVertices.data(), static_cast<int>(FloatVertices.size()),
-															NewAnalysisData->UVs.data(), static_cast<int>(NewAnalysisData->UVs.size()),
-															NewAnalysisData->Normals.data(), static_cast<int>(NewAnalysisData->Normals.size()),
+															AnalysisData->UVs.data(), static_cast<int>(AnalysisData->UVs.size()),
+															AnalysisData->Normals.data(), static_cast<int>(AnalysisData->Normals.size()),
 															nullptr, 0,
-															NewAnalysisData->Indices.data(), static_cast<int>(NewAnalysisData->Indices.size()),
-															NewAnalysisData->Colors.data(), static_cast<int>(NewAnalysisData->Colors.size()),
+															AnalysisData->Indices.data(), static_cast<int>(AnalysisData->Indices.size()),
+															AnalysisData->Colors.data(), static_cast<int>(AnalysisData->Colors.size()),
 															nullptr, 0, 0, "");
 
 	THREAD_POOL.WaitForLightThread(GeometryThreadID);
 	THREAD_POOL.RemoveLightThread(GeometryThreadID);
-	Object->AnalysisData = NewAnalysisData;
-
-	THREAD_POOL.WaitForLightThread(LayersThreadID);
-	THREAD_POOL.RemoveLightThread(LayersThreadID);
 }
 
-void AnalysisObjectManager::LoadPointCloudDataFromRUGFile(std::fstream& File, AnalysisObject* Object)
+void AnalysisObjectManager::LoadPointCloudDataFromRUGFile(std::fstream& File, AnalysisObject* Object, std::vector<FEPointCloudVertex>& Points, RUGArrayReader& Reader)
 {
-	char* Buffer_8Byte = new char[8];
+	File.read(reinterpret_cast<char*>(&Object->AppliedShift), sizeof(glm::dvec3));
 
-	File.read(Buffer_8Byte, sizeof(double));
-	Object->AppliedShift.x = *(double*)Buffer_8Byte;
-	File.read(Buffer_8Byte, sizeof(double));
-	Object->AppliedShift.y = *(double*)Buffer_8Byte;
-	File.read(Buffer_8Byte, sizeof(double));
-	Object->AppliedShift.z = *(double*)Buffer_8Byte;
-
-	File.read(Buffer_8Byte, sizeof(size_t));
-	const size_t PositionFloatCount = *(size_t*)Buffer_8Byte;
-	char* PositionBuffer = new char[PositionFloatCount * sizeof(float)];
-	File.read(PositionBuffer, PositionFloatCount * sizeof(float));
-
-	File.read(Buffer_8Byte, sizeof(size_t));
-	const size_t ColorByteCount = *(size_t*)Buffer_8Byte;
-	char* ColorBuffer = new char[ColorByteCount * sizeof(unsigned char)];
-	File.read(ColorBuffer, ColorByteCount * sizeof(unsigned char));
-
-	std::vector<FEPointCloudVertex> PointCloudData(PositionFloatCount / 3);
-	RunOnRangesInThreads(PointCloudData.size(), [&](size_t FirstIndex, size_t EndIndex) {
-		for (size_t i = FirstIndex; i < EndIndex; i++)
-		{
-			std::memcpy(&PointCloudData[i].X, PositionBuffer + i * 3 * sizeof(float), 3 * sizeof(float));
-			std::memcpy(&PointCloudData[i].R, ColorBuffer + i * 4, 4);
-		}
+	const size_t PositionSize = sizeof(float) * 3;
+	size_t PositionFloatCount = 0;
+	File.read(reinterpret_cast<char*>(&PositionFloatCount), sizeof(size_t));
+	Reader.AddArray(File, PositionFloatCount * sizeof(float), [&Points, PositionFloatCount]() { Points.resize(PositionFloatCount / 3); }, [&Points, PositionSize](size_t ByteOffset, const char* Data, size_t ByteCount) {
+		for (size_t i = 0; i < ByteCount / PositionSize; i++)
+			std::memcpy(&Points[ByteOffset / PositionSize + i].X, Data + i * PositionSize, PositionSize);
 	});
 
-	delete[] PositionBuffer;
-	delete[] ColorBuffer;
-
-	// Layers are the next part of the file, reading them does not need OpenGL.
-	const FEUUID LayersThreadID = THREAD_POOL.CreateLightThread();
-	THREAD_POOL.ExecuteLightThread(LayersThreadID, [&]() { LoadLayersDataFromRUGFile(File, Object); });
-
-	FEPointCloud* NewPointCloud = RESOURCE_MANAGER.RawDataToFEPointCloud(PointCloudData, "", FEUUID(), false, true);
-	Object->EngineResource = NewPointCloud;
-	Object->AnalysisData = ExtractAdditionalGeometryData(PointCloudData, NewPointCloud->GetAABB());
-
-	THREAD_POOL.WaitForLightThread(LayersThreadID);
-	THREAD_POOL.RemoveLightThread(LayersThreadID);
-
-	delete[] Buffer_8Byte;
+	const size_t ColorSize = sizeof(unsigned char) * 4;
+	size_t ColorByteCount = 0;
+	File.read(reinterpret_cast<char*>(&ColorByteCount), sizeof(size_t));
+	Reader.AddArray(File, ColorByteCount, []() {}, [&Points, ColorSize](size_t ByteOffset, const char* Data, size_t ByteCount) {
+		const size_t FirstIndex = ByteOffset / ColorSize;
+		for (size_t i = 0; i < ByteCount / ColorSize && FirstIndex + i < Points.size(); i++)
+			std::memcpy(&Points[FirstIndex + i].R, Data + i * ColorSize, ColorSize);
+	});
 }
 
-void AnalysisObjectManager::LoadLayersDataFromRUGFile(std::fstream& File, AnalysisObject* Object)
+void AnalysisObjectManager::LoadLayersDataFromRUGFile(std::fstream& File, AnalysisObject* Object, RUGArrayReader& Reader)
 {
 	char* Buffer = new char[4];
 	File.read(Buffer, 4);
@@ -1702,8 +1672,7 @@ void AnalysisObjectManager::LoadLayersDataFromRUGFile(std::fstream& File, Analys
 			Object->Layers[i]->InterpolationData->RawData.resize(Object->Layers[i]->InterpolationData->UsedLayerIDs.size());
 			for (size_t j = 0; j < Object->Layers[i]->InterpolationData->UsedLayerIDs.size(); j++)
 			{
-				Object->Layers[i]->InterpolationData->RawData[j].resize(ElementPerLayerCount);
-				File.read((char*)Object->Layers[i]->InterpolationData->RawData[j].data(), ElementPerLayerCount * 4);
+				Reader.AddArray(File, Object->Layers[i]->InterpolationData->RawData[j], ElementPerLayerCount);
 			}
 		}
 		else
@@ -1711,9 +1680,7 @@ void AnalysisObjectManager::LoadLayersDataFromRUGFile(std::fstream& File, Analys
 			// ElementsToData
 			File.read(Buffer, 4);
 			const int ElementsToDataCout = *(int*)Buffer;
-			std::vector<float> TrianglesData;
-			Object->Layers[i]->ElementsToData.resize(ElementsToDataCout);
-			File.read((char*)Object->Layers[i]->ElementsToData.data(), ElementsToDataCout * 4);
+			Reader.AddArray(File, Object->Layers[i]->ElementsToData, ElementsToDataCout);
 		}
 
 		// Debug info.
@@ -1727,6 +1694,132 @@ void AnalysisObjectManager::LoadLayersDataFromRUGFile(std::fstream& File, Analys
 	}
 
 	delete[] Buffer;
+}
+
+// Goes over all sizes in the file without reading the big arrays.
+static bool AreAllPartsInRUGFile(std::fstream& File, const std::streamsize FileSize)
+{
+	const std::streampos StartPosition = File.tellg();
+	bool bAllPartsFit = true;
+
+	auto SkipArray = [&](size_t ElementCount, size_t ElementSize) {
+		bAllPartsFit = bAllPartsFit && ElementCount <= static_cast<size_t>(FileSize - File.tellg()) / ElementSize;
+		if (!bAllPartsFit)
+			return;
+
+		// Seek would drop the data that was already read ahead.
+		const size_t ByteCount = ElementCount * ElementSize;
+		if (ByteCount < 4096)
+			File.ignore(ByteCount);
+		else
+			File.seekg(ByteCount, std::ios::cur);
+	};
+
+	auto ReadInt = [&]() {
+		int Value = 0;
+		File.read(reinterpret_cast<char*>(&Value), sizeof(int));
+		bAllPartsFit = bAllPartsFit && File.good();
+		return bAllPartsFit ? Value : 0;
+	};
+
+	auto ReadCount = [&]() {
+		const int Count = ReadInt();
+		bAllPartsFit = bAllPartsFit && Count >= 0;
+		return bAllPartsFit ? Count : 0;
+	};
+
+	auto ReadBigCount = [&]() {
+		size_t Count = 0;
+		File.read(reinterpret_cast<char*>(&Count), sizeof(size_t));
+		bAllPartsFit = bAllPartsFit && File.good();
+		return bAllPartsFit ? Count : 0;
+	};
+
+	auto SkipString = [&]() { SkipArray(ReadCount(), 1); };
+
+	const size_t ObjectCount = ReadBigCount();
+	for (size_t i = 0; i < ObjectCount && bAllPartsFit; i++)
+	{
+		// ID and name.
+		SkipString();
+		SkipString();
+		const DATA_SOURCE_TYPE ObjectType = static_cast<DATA_SOURCE_TYPE>(ReadInt());
+		// File path and visibility.
+		SkipString();
+		ReadInt();
+
+		SkipArray(3, sizeof(double));
+		if (ObjectType == DATA_SOURCE_TYPE::MESH)
+		{
+			SkipArray(ReadCount(), sizeof(double));
+			// Colors, UVs, normals, tangents and indices.
+			for (size_t j = 0; j < 5; j++)
+				SkipArray(ReadCount(), 4);
+			// AABB.
+			SkipArray(6, sizeof(float));
+		}
+		else
+		{
+			bAllPartsFit = bAllPartsFit && ObjectType == DATA_SOURCE_TYPE::POINT_CLOUD;
+			SkipArray(ReadBigCount(), sizeof(float));
+			SkipArray(ReadBigCount(), sizeof(unsigned char));
+		}
+
+		const int LayerCount = ReadCount();
+		for (int j = 0; j < LayerCount && bAllPartsFit; j++)
+		{
+			const LAYER_TYPE LayerType = static_cast<LAYER_TYPE>(ReadInt());
+			SkipString();
+			const int ParentCount = ReadCount();
+			for (int k = 0; k < ParentCount && bAllPartsFit; k++)
+				SkipString();
+			// Caption and note.
+			SkipString();
+			SkipString();
+
+			int ArrayCount = 1;
+			if (LayerType == LAYER_TYPE::INTERPOLATION)
+			{
+				ArrayCount = ReadCount();
+				for (int k = 0; k < ArrayCount && bAllPartsFit; k++)
+					SkipString();
+				// Interpolation factor and min max mode.
+				SkipArray(2, 4);
+			}
+
+			const int ValueCount = ReadCount();
+			for (int k = 0; k < ArrayCount && bAllPartsFit; k++)
+				SkipArray(ValueCount, sizeof(float));
+
+			const int DebugEntryCount = ReadInt() != 0 ? ReadCount() : 0;
+			for (int k = 0; k < DebugEntryCount && bAllPartsFit; k++)
+			{
+				SkipString();
+				SkipString();
+				SkipString();
+			}
+		}
+
+		// Older files end after the layers.
+		if (!bAllPartsFit || File.tellg() == FileSize || ReadInt() == 0)
+			continue;
+
+		const int AnnotationCount = ReadCount();
+		for (int j = 0; j < AnnotationCount && bAllPartsFit; j++)
+		{
+			ReadInt();
+			SkipString();
+			SkipString();
+			SkipArray(1, sizeof(glm::vec4));
+		}
+		SkipArray(ReadCount(), sizeof(int));
+	}
+	// Zeros at the end of a damaged file look like empty parts.
+	bAllPartsFit = bAllPartsFit && File.tellg() == FileSize;
+
+	File.clear();
+	File.seekg(StartPosition);
+	return bAllPartsFit;
 }
 
 bool AnalysisObjectManager::LoadRUGFile_V0_9_1(std::string FilePath)
@@ -1760,6 +1853,14 @@ bool AnalysisObjectManager::LoadRUGFile_V0_9_1(std::string FilePath)
 	if (Version > APPLICATION_VERSION_FLOAT + 0.0001f)
 	{
 		LOG.Add(std::string("Can't load file: ") + FilePath + " in function LoadRUGFile_V0_9_1. File was created in unsupported version of the application!");
+		return false;
+	}
+
+	if (!AreAllPartsInRUGFile(File, FileSize))
+	{
+		LOG.Add(std::string("Can't load file: ") + FilePath + " in function LoadRUGFile_V0_9_1. File is damaged or has an unsupported layout!");
+		delete[] Buffer32;
+		delete[] Buffer64;
 		return false;
 	}
 
@@ -1814,17 +1915,20 @@ bool AnalysisObjectManager::LoadRUGFile_V0_9_1(std::string FilePath)
 		File.read(Buffer32, 4);
 		const int VisibleInScene = *(int*)Buffer32;
 
+		std::vector<FEPointCloudVertex> Points;
+		RUGArrayReader GeometryReader(FilePath);
+		RUGArrayReader LayersReader(FilePath);
 		switch (ObjectType)
 		{
 			case DATA_SOURCE_TYPE::MESH:
 			{
-				LoadMeshDataFromRUGFile(File, NewAnalysisObject);
+				LoadMeshDataFromRUGFile(File, NewAnalysisObject, GeometryReader);
 				break;
 			}
 
 			case DATA_SOURCE_TYPE::POINT_CLOUD:
 			{
-				LoadPointCloudDataFromRUGFile(File, NewAnalysisObject);
+				LoadPointCloudDataFromRUGFile(File, NewAnalysisObject, Points, GeometryReader);
 				break;
 			}
 			
@@ -1837,7 +1941,38 @@ bool AnalysisObjectManager::LoadRUGFile_V0_9_1(std::string FilePath)
 			}
 		}
 
+		LoadLayersDataFromRUGFile(File, NewAnalysisObject, LayersReader);
+
+		bool bAllArraysWereRead = GeometryReader.ReadAll();
+
+		const FEUUID LayersThreadID = THREAD_POOL.CreateLightThread();
+		THREAD_POOL.ExecuteLightThread(LayersThreadID, [&]() { bAllArraysWereRead = LayersReader.ReadAll() && bAllArraysWereRead; });
+
+		if (ObjectType == DATA_SOURCE_TYPE::MESH)
+		{
+			CreateMeshFromRUGFileData(NewAnalysisObject);
+		}
+		else
+		{
+			FEPointCloud* NewPointCloud = RESOURCE_MANAGER.RawDataToFEPointCloud(Points, "", FEUUID(), false, true);
+			NewAnalysisObject->EngineResource = NewPointCloud;
+			NewAnalysisObject->AnalysisData = ExtractAdditionalGeometryData(Points, NewPointCloud->GetAABB());
+		}
+
+		THREAD_POOL.WaitForLightThread(LayersThreadID);
+		THREAD_POOL.RemoveLightThread(LayersThreadID);
+
 		AnalysisObjects[NewAnalysisObject->GetID()] = NewAnalysisObject;
+		if (!bAllArraysWereRead)
+		{
+			LOG.Add(std::string("Can't load file: ") + FilePath + " in function LoadRUGFile_V0_9_1. File is damaged or can't be read!");
+			DeleteAnalysisObject(NewAnalysisObject->GetID());
+			delete[] Buffer32;
+			delete[] Buffer64;
+			File.close();
+			return false;
+		}
+
 		OnAnalysisObjectLoad(NewAnalysisObject);
 		LoadAnnotationsDataFromRUGFile(File, NewAnalysisObject);
 

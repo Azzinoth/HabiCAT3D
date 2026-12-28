@@ -75,6 +75,8 @@ file(GLOB SubSystems_SRC
 	"SubSystems/CGALDeclarations.h"
 	"SubSystems/AnalysisObjectManager.cpp"
 	"SubSystems/AnalysisObjectManager.h"
+	"SubSystems/RUGArrays.cpp"
+	"SubSystems/RUGArrays.h"
 	"SubSystems/SphereVectors.h"
 	"SubSystems/LayerRasterizationManager.cpp"
 	"SubSystems/LayerRasterizationManager.h"

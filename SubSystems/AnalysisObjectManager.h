@@ -1,6 +1,7 @@
 #pragma once
 #include "ComplexityCore/Layers/DataLayer.h"
 #include "../SubSystems/UI/UIWaitModalPopup.h"
+#include "RUGArrays.h"
 using namespace FocalEngine;
 
 class FECGALWrapper;
@@ -66,13 +67,14 @@ private:
 	bool LoadRUGFile_V0_9_1(std::string FilePath);
 	void SaveAnalysisDataToRUGFile(std::fstream& File, AnalysisObject* Object);
 
-	void LoadMeshDataFromRUGFile(std::fstream& File, AnalysisObject* Object);
+	void LoadMeshDataFromRUGFile(std::fstream& File, AnalysisObject* Object, RUGArrayReader& Reader);
 	void SaveMeshDataToRUGFile(std::fstream& File, AnalysisObject* Object);
 
-	void LoadPointCloudDataFromRUGFile(std::fstream& File, AnalysisObject* Object);
+	void LoadPointCloudDataFromRUGFile(std::fstream& File, AnalysisObject* Object, std::vector<FEPointCloudVertex>& Points, RUGArrayReader& Reader);
 	void SavePointCloudToRUGFile(std::fstream& File, AnalysisObject* Object);
 
-	void LoadLayersDataFromRUGFile(std::fstream& File, AnalysisObject* Object);
+	void LoadLayersDataFromRUGFile(std::fstream& File, AnalysisObject* Object, RUGArrayReader& Reader);
+	void CreateMeshFromRUGFileData(AnalysisObject* Object);
 	void SaveLayersDataToRUGFile(std::fstream& File, AnalysisObject* Object);
 
 	void LoadAnnotationsDataFromRUGFile(std::fstream& File, AnalysisObject* Object);
