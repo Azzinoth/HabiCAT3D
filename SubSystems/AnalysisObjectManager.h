@@ -84,6 +84,7 @@ private:
 
 	std::unordered_map<FEUUID, AnalysisObject*> AnalysisObjects;
 	FEUUID ActiveAnalysisObjectID;
+	void CalculateGeometryData(MeshAnalysisData* Data);
 	MeshAnalysisData* ExtractAdditionalGeometryData(std::vector<double>& Vertices, std::vector<float>& Colors, std::vector<float>& UVs, std::vector<float>& Tangents, std::vector<int>& Indices, std::vector<float>& Normals);
 	PointCloudAnalysisData* ExtractAdditionalGeometryData(FEPointCloud* PointCloud);
 	PointCloudAnalysisData* ExtractAdditionalGeometryData(std::vector<FEPointCloudVertex>& PointCloudVertices, FEAABB PointCloudAABB);

@@ -105,6 +105,7 @@ void ObjectViewerWindow::OnDoubleClickNode(SceneGraphUI::NodeHandle Node, ImGuiM
 	if (CurrentObject == nullptr)
 		return;
 
+	OBJECT_VIEWER_WINDOW.SetNodeSelected(CurrentNode, true);
 	SETTINGS_WINDOW.FocusCameraOnObject(CurrentObject);
 }
 

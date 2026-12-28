@@ -24,7 +24,6 @@ private:
 	WaitModalPopupData CurrentPopupData;
 	bool bActive = false;
 	int PresentedFrames = 0;
-	float PresentedTime = 0.0f;
 };
 
 #define WAIT_MODAL_POPUP WaitModalPopup::GetInstance()

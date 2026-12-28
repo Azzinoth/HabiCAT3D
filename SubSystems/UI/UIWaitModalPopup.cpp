@@ -1,4 +1,5 @@
 #include "UIWaitModalPopup.h"
+#include "imgui_internal.h"
 using namespace FocalEngine;
 
 WaitModalPopup::WaitModalPopup() {}
@@ -12,7 +13,6 @@ void WaitModalPopup::OpenPopup(const std::string& Title, const std::string& Mess
 
 	bActive = true;
 	PresentedFrames = 0;
-	PresentedTime = 0.0f;
 }
 
 void WaitModalPopup::Render()
@@ -44,9 +44,11 @@ void WaitModalPopup::Render()
 		return;
 	}
 
-	// Frame count: ImGui hides a popup on its first frame to measure it, so wait until it was actually drawn and presented.
-	// Time delay: ImGui fades the modal background in at 6.0 per second, so let it reach full strength before blocking.
-	if (PresentedFrames >= 2 && PresentedTime >= 0.2f)
+	// ImGui fades the modal background in over several frames, blocking work would stop it in the middle.
+	ImGui::GetCurrentContext()->DimBgRatio = 1.0f;
+
+	// ImGui hides a popup on its first frame and centers it only after the second one.
+	if (PresentedFrames >= 3)
 	{
 		if (CurrentPopupData.AfterPopupWasRendered != nullptr)
 			CurrentPopupData.AfterPopupWasRendered();
@@ -57,6 +59,5 @@ void WaitModalPopup::Render()
 	}
 	
 	PresentedFrames++;
-	PresentedTime += ImGui::GetIO().DeltaTime;
 	ImGui::EndPopup();
 }

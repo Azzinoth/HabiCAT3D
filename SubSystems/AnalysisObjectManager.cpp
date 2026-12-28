@@ -33,33 +33,37 @@ AnalysisObjectManager::AnalysisObjectManager()
 
 AnalysisObjectManager::~AnalysisObjectManager() {}
 
-MeshAnalysisData* AnalysisObjectManager::ExtractAdditionalGeometryData(std::vector<double>& Vertices, std::vector<float>& Colors, std::vector<float>& UVs, std::vector<float>& Tangents, std::vector<int>& Indices, std::vector<float>& Normals)
+void AnalysisObjectManager::CalculateGeometryData(MeshAnalysisData* Data)
 {
-	MeshAnalysisData* Result = new MeshAnalysisData();
-	const size_t TriangleCount = Indices.size() / 3;
-	Result->TrianglesArea.resize(TriangleCount);
+	const size_t TriangleCount = Data->Indices.size() / 3;
+	Data->TrianglesArea.resize(TriangleCount);
 
 	auto GetVertex = [&](const int VertexIndex) {
-		return glm::dvec3(Vertices[VertexIndex * 3], Vertices[VertexIndex * 3 + 1], Vertices[VertexIndex * 3 + 2]);
+		return glm::dvec3(Data->Vertices[VertexIndex * 3], Data->Vertices[VertexIndex * 3 + 1], Data->Vertices[VertexIndex * 3 + 2]);
 	};
 
 	RunOnRangesInThreads(TriangleCount, [&](size_t FirstIndex, size_t EndIndex) {
 		for (size_t i = FirstIndex; i < EndIndex; i++)
-			Result->TrianglesArea[i] = GEOMETRY.CalculateTriangleArea(GetVertex(Indices[i * 3]), GetVertex(Indices[i * 3 + 1]), GetVertex(Indices[i * 3 + 2]));
+			Data->TrianglesArea[i] = GEOMETRY.CalculateTriangleArea(GetVertex(Data->Indices[i * 3]), GetVertex(Data->Indices[i * 3 + 1]), GetVertex(Data->Indices[i * 3 + 2]));
 	});
 
-	for (const double Area : Result->TrianglesArea)
-		Result->TotalArea += Area;
+	for (const double Area : Data->TrianglesArea)
+		Data->TotalArea += Area;
 
-	Result->AABB = FEAABB(Vertices.data(), static_cast<int>(Vertices.size()));
+	Data->AABB = FEAABB(Data->Vertices.data(), static_cast<int>(Data->Vertices.size()));
+	Data->UpdateAverageNormal();
+}
 
+MeshAnalysisData* AnalysisObjectManager::ExtractAdditionalGeometryData(std::vector<double>& Vertices, std::vector<float>& Colors, std::vector<float>& UVs, std::vector<float>& Tangents, std::vector<int>& Indices, std::vector<float>& Normals)
+{
+	MeshAnalysisData* Result = new MeshAnalysisData();
 	Result->Vertices = std::move(Vertices);
 	Result->Colors = std::move(Colors);
 	Result->UVs = std::move(UVs);
 	Result->Tangents = std::move(Tangents);
 	Result->Indices = std::move(Indices);
 	Result->Normals = std::move(Normals);
-	Result->UpdateAverageNormal();
+	CalculateGeometryData(Result);
 	return Result;
 }
 
@@ -1551,139 +1555,55 @@ bool AnalysisObjectManager::SaveToRUGFile(std::string FilePath)
 	return true;
 }
 
+template <typename ElementType>
+static void ReadArrayFromRUGFile(std::fstream& File, std::vector<ElementType>& Destination)
+{
+	int ElementCount = 0;
+	File.read(reinterpret_cast<char*>(&ElementCount), sizeof(int));
+	Destination.resize(ElementCount);
+	File.read(reinterpret_cast<char*>(Destination.data()), sizeof(ElementType) * Destination.size());
+}
+
 void AnalysisObjectManager::LoadMeshDataFromRUGFile(std::fstream& File, AnalysisObject* Object)
 {
-	char* Buffer = new char[4];
-	char* DoubleBuffer = new char[8];
-	long long ArraySize = 0;
+	File.read(reinterpret_cast<char*>(&Object->AppliedShift), sizeof(glm::dvec3));
 
-	File.read(DoubleBuffer, 8);
-	Object->AppliedShift.x = *(double*)DoubleBuffer;
-	File.read(DoubleBuffer, 8);
-	Object->AppliedShift.y = *(double*)DoubleBuffer;
-	File.read(DoubleBuffer, 8);
-	Object->AppliedShift.z = *(double*)DoubleBuffer;
+	MeshAnalysisData* NewAnalysisData = new MeshAnalysisData();
+	ReadArrayFromRUGFile(File, NewAnalysisData->Vertices);
+	ReadArrayFromRUGFile(File, NewAnalysisData->Colors);
+	ReadArrayFromRUGFile(File, NewAnalysisData->UVs);
+	ReadArrayFromRUGFile(File, NewAnalysisData->Normals);
+	ReadArrayFromRUGFile(File, NewAnalysisData->Tangents);
+	ReadArrayFromRUGFile(File, NewAnalysisData->Indices);
 
-	File.read(Buffer, 4);
-	const int VertexCount = *(int*)Buffer;
+	// AABB is calculated from vertices.
+	File.seekg(sizeof(float) * 6, std::ios::cur);
 
-	int BytesPerVertex = 8;
-	ArraySize = long long(VertexCount) * long long(BytesPerVertex);
-	char* VertexBuffer = new char[ArraySize];
-	File.read(VertexBuffer, ArraySize);
+	// Layers are the next part of the file, reading them does not need OpenGL.
+	const FEUUID LayersThreadID = THREAD_POOL.CreateLightThread();
+	THREAD_POOL.ExecuteLightThread(LayersThreadID, [&]() { LoadLayersDataFromRUGFile(File, Object); });
 
-	File.read(Buffer, 4);
-	const int ColorCount = *(int*)Buffer;
-	char* ColorBuffer = nullptr;
-	if (ColorCount != 0)
-	{
-		ArraySize = long long(ColorCount) * long long(4);
-		ColorBuffer = new char[ArraySize];
-		File.read(ColorBuffer, ArraySize);
-	}
+	const FEUUID GeometryThreadID = THREAD_POOL.CreateLightThread();
+	THREAD_POOL.ExecuteLightThread(GeometryThreadID, [&]() { CalculateGeometryData(NewAnalysisData); });
 
-	File.read(Buffer, 4);
-	const int TexCout = *(int*)Buffer;
-	ArraySize = long long(TexCout) * long long(4);
-	char* TexBuffer = new char[ArraySize];
-	File.read(TexBuffer, ArraySize);
+	std::vector<float> FloatVertices(NewAnalysisData->Vertices.size());
+	for (size_t i = 0; i < FloatVertices.size(); i++)
+		FloatVertices[i] = static_cast<float>(NewAnalysisData->Vertices[i]);
 
-	File.read(Buffer, 4);
-	const int NormCout = *(int*)Buffer;
-	ArraySize = long long(NormCout) * long long(4);
-	char* NormBuffer = new char[ArraySize];
-	File.read(NormBuffer, ArraySize);
+	Object->EngineResource = RESOURCE_MANAGER.RawDataToMesh(FloatVertices.data(), static_cast<int>(FloatVertices.size()),
+															NewAnalysisData->UVs.data(), static_cast<int>(NewAnalysisData->UVs.size()),
+															NewAnalysisData->Normals.data(), static_cast<int>(NewAnalysisData->Normals.size()),
+															nullptr, 0,
+															NewAnalysisData->Indices.data(), static_cast<int>(NewAnalysisData->Indices.size()),
+															NewAnalysisData->Colors.data(), static_cast<int>(NewAnalysisData->Colors.size()),
+															nullptr, 0, 0, "");
 
-	File.read(Buffer, 4);
-	const int TangCout = *(int*)Buffer;
-	ArraySize = long long(TangCout) * long long(4);
-	char* TangBuffer = new char[ArraySize];
-	File.read(TangBuffer, ArraySize);
+	THREAD_POOL.WaitForLightThread(GeometryThreadID);
+	THREAD_POOL.RemoveLightThread(GeometryThreadID);
+	Object->AnalysisData = NewAnalysisData;
 
-	File.read(Buffer, 4);
-	const int IndexCout = *(int*)Buffer;
-	ArraySize = long long(IndexCout) * long long(4);
-	char* IndexBuffer = new char[ArraySize];
-	File.read(IndexBuffer, ArraySize);
-	
-	FEAABB MeshAABB;
-	glm::vec3 Min;
-	File.read(Buffer, 4);
-	Min.x = *(float*)Buffer;
-	File.read(Buffer, 4);
-	Min.y = *(float*)Buffer;
-	File.read(Buffer, 4);
-	Min.z = *(float*)Buffer;
-
-	glm::vec3 Max;
-	File.read(Buffer, 4);
-	Max.x = *(float*)Buffer;
-	File.read(Buffer, 4);
-	Max.y = *(float*)Buffer;
-	File.read(Buffer, 4);
-	Max.z = *(float*)Buffer;
-
-	MeshAABB = FEAABB(Min, Max);
-
-	std::vector<double> FEVertices;
-	FEMesh* NewMesh = nullptr;
-
-	std::vector<float> FEFloatVertices;
-	FEFloatVertices.resize(VertexCount);
-	for (size_t i = 0; i < VertexCount; i++)
-		FEFloatVertices[i] = static_cast<float>(((double*)VertexBuffer)[i]);
-	
-	NewMesh = RESOURCE_MANAGER.RawDataToMesh((float*)FEFloatVertices.data(), VertexCount,
-											 (float*)TexBuffer, TexCout,
-											 (float*)NormBuffer, NormCout,
-											 (float*)TangBuffer, TangCout,
-											 (int*)IndexBuffer, IndexCout,
-											 (float*)ColorBuffer, ColorCount,
-											 nullptr, 0, 0, "");
-
-	FEVertices.resize(VertexCount);
-	for (size_t i = 0; i < VertexCount; i++)
-	{
-		FEVertices[i] = ((double*)VertexBuffer)[i];
-	}
-
-	std::vector<float> FEColors;
-	FEColors.resize(ColorCount);
-	for (size_t i = 0; i < ColorCount; i++)
-		FEColors[i] = ((float*)ColorBuffer)[i];
-	
-	std::vector<float> FEUVs;
-	FEUVs.resize(TexCout);
-	for (size_t i = 0; i < TexCout; i++)
-		FEUVs[i] = ((float*)TexBuffer)[i];
-	
-	std::vector<float> FETangents;
-	FETangents.resize(TangCout);
-	for (size_t i = 0; i < TangCout; i++)
-		FETangents[i] = ((float*)TangBuffer)[i];
-	
-	std::vector<int> FEIndices;
-	FEIndices.resize(IndexCout);
-	for (size_t i = 0; i < IndexCout; i++)
-		FEIndices[i] = ((int*)IndexBuffer)[i];
-	
-	std::vector<float> FENormals;
-	FENormals.resize(NormCout);
-	for (size_t i = 0; i < NormCout; i++)
-		FENormals[i] = ((float*)NormBuffer)[i];
-	
-	Object->EngineResource = NewMesh;
-	Object->AnalysisData = ExtractAdditionalGeometryData(FEVertices, FEColors, FEUVs, FETangents, FEIndices, FENormals);
-
-	delete[] Buffer;
-	delete[] DoubleBuffer;
-	delete[] VertexBuffer;
-	delete[] TexBuffer;
-	delete[] NormBuffer;
-	delete[] TangBuffer;
-	delete[] IndexBuffer;
-	if (ColorBuffer != nullptr)
-		delete[] ColorBuffer;
+	THREAD_POOL.WaitForLightThread(LayersThreadID);
+	THREAD_POOL.RemoveLightThread(LayersThreadID);
 }
 
 void AnalysisObjectManager::LoadPointCloudDataFromRUGFile(std::fstream& File, AnalysisObject* Object)
@@ -1719,9 +1639,16 @@ void AnalysisObjectManager::LoadPointCloudDataFromRUGFile(std::fstream& File, An
 	delete[] PositionBuffer;
 	delete[] ColorBuffer;
 
+	// Layers are the next part of the file, reading them does not need OpenGL.
+	const FEUUID LayersThreadID = THREAD_POOL.CreateLightThread();
+	THREAD_POOL.ExecuteLightThread(LayersThreadID, [&]() { LoadLayersDataFromRUGFile(File, Object); });
+
 	FEPointCloud* NewPointCloud = RESOURCE_MANAGER.RawDataToFEPointCloud(PointCloudData, "", FEUUID(), false, true);
 	Object->EngineResource = NewPointCloud;
 	Object->AnalysisData = ExtractAdditionalGeometryData(PointCloudData, NewPointCloud->GetAABB());
+
+	THREAD_POOL.WaitForLightThread(LayersThreadID);
+	THREAD_POOL.RemoveLightThread(LayersThreadID);
 
 	delete[] Buffer_8Byte;
 }
@@ -1910,7 +1837,6 @@ bool AnalysisObjectManager::LoadRUGFile_V0_9_1(std::string FilePath)
 			}
 		}
 
-		LoadLayersDataFromRUGFile(File, NewAnalysisObject);
 		AnalysisObjects[NewAnalysisObject->GetID()] = NewAnalysisObject;
 		OnAnalysisObjectLoad(NewAnalysisObject);
 		LoadAnnotationsDataFromRUGFile(File, NewAnalysisObject);
