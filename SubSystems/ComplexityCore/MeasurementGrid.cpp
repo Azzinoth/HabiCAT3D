@@ -147,13 +147,10 @@ void MeasurementGrid::Init(FEAABB AABB, const float ResolutionInM)
 		// Using dedicated threads instead of the thread pool to make less changes to the existing code
 		std::vector<std::thread> Threads(ThreadCount);
 
-		size_t ChunkSize = CellCount.x / ThreadCount;  // Divide the work into chunks per thread
 		for (size_t i = 0; i < ThreadCount; ++i)
 		{
-			size_t Start = i * ChunkSize;
-			size_t End = (i + 1) * ChunkSize;
-			if (i == ThreadCount - 1)
-				End = CellCount.x;  // Make sure the last thread covers all remaining elements
+			size_t Start = CellCount.x * i / ThreadCount;
+			size_t End = CellCount.x * (i + 1) / ThreadCount;
 
 			Threads[i] = std::thread([=]() {
 				InitializeSegment(Start, End, CellCount, FirstCell, GridAABB, CellSize);
