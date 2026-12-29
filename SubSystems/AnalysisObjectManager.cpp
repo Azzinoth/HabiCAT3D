@@ -13,7 +13,7 @@ FE_DEFINE_VERSION_INFO(HabiCAT3D_)
 
 AnalysisObjectManager::AnalysisObjectManager()
 {
-	if (!APPLICATION.HasConsoleWindow())
+	if (APPLICATION.GetGraphicsMode() != FEGraphicsMode::None)
 	{
 		CustomMeshShader = RESOURCE_MANAGER.CreateShader("MainMeshShader", CustomMesh_VS, CustomMesh_FS);
 		CustomMeshShader->UpdateUniformData("lightDirection", glm::vec3(0.0, 1.0, 0.2));
@@ -120,7 +120,7 @@ AnalysisObject* AnalysisObjectManager::ImportOBJ(const char* FilePath, bool bFor
 
 	if (FirstObject != nullptr)
 	{
-		if (!APPLICATION.HasConsoleWindow())
+		if (APPLICATION.GetGraphicsMode() != FEGraphicsMode::None)
 		{
 			LoadedMesh = RESOURCE_MANAGER.RawDataToMesh(FirstObject->FVerC.data(), int(FirstObject->FVerC.size()),
 														nullptr, 0,
@@ -286,13 +286,16 @@ AnalysisObject* AnalysisObjectManager::LoadRUGFile(std::string FilePath)
 	FEMesh* NewMesh = nullptr;
 	if (Version < 0.87)
 	{
-		NewMesh = RESOURCE_MANAGER.RawDataToMesh((float*)VertexBuffer, VertexCount,
-												 (float*)TexBuffer, TexCout,
-												 (float*)NormBuffer, NormCout,
-												 (float*)TangBuffer, TangCout,
-												 (int*)IndexBuffer, IndexCout,
-												 (float*)ColorBuffer, ColorCount,
-												 nullptr, 0, 0, "");
+		if (APPLICATION.GetGraphicsMode() != FEGraphicsMode::None)
+		{
+			NewMesh = RESOURCE_MANAGER.RawDataToMesh((float*)VertexBuffer, VertexCount,
+													 (float*)TexBuffer, TexCout,
+													 (float*)NormBuffer, NormCout,
+													 (float*)TangBuffer, TangCout,
+													 (int*)IndexBuffer, IndexCout,
+													 (float*)ColorBuffer, ColorCount,
+													 nullptr, 0, 0, "");
+		}
 
 		FEVertices.resize(VertexCount);
 		for (size_t i = 0; i < VertexCount; i++)
@@ -310,13 +313,16 @@ AnalysisObject* AnalysisObjectManager::LoadRUGFile(std::string FilePath)
 		}
 
 
-		NewMesh = RESOURCE_MANAGER.RawDataToMesh((float*)FEFloatVertices.data(), VertexCount,
-												 (float*)TexBuffer, TexCout,
-												 (float*)NormBuffer, NormCout,
-												 (float*)TangBuffer, TangCout,
-												 (int*)IndexBuffer, IndexCout,
-												 (float*)ColorBuffer, ColorCount,
-												 nullptr, 0, 0, "");
+		if (APPLICATION.GetGraphicsMode() != FEGraphicsMode::None)
+		{
+			NewMesh = RESOURCE_MANAGER.RawDataToMesh((float*)FEFloatVertices.data(), VertexCount,
+													 (float*)TexBuffer, TexCout,
+													 (float*)NormBuffer, NormCout,
+													 (float*)TangBuffer, TangCout,
+													 (int*)IndexBuffer, IndexCout,
+													 (float*)ColorBuffer, ColorCount,
+													 nullptr, 0, 0, "");
+		}
 
 		FEVertices.resize(VertexCount);
 		for (size_t i = 0; i < VertexCount; i++)
@@ -600,7 +606,7 @@ void AnalysisObjectManager::LoadResource(std::string FilePath)
 		FEAABB PointCloudAABB = FEAABB(Min - Center, Max - Center);
 
 		FEPointCloud* PointCloud = nullptr;
-		if (!APPLICATION.HasConsoleWindow())
+		if (APPLICATION.GetGraphicsMode() != FEGraphicsMode::None)
 		{
 			PointCloud = RESOURCE_MANAGER.RawDataToFEPointCloud(Vertices, FILE_SYSTEM.GetFileName(FilePath), FEUUID(), false, true);
 			if (PointCloud == nullptr)
@@ -1186,7 +1192,7 @@ bool AnalysisObjectManager::DeleteAnalysisObject(FEUUID ID)
 
 void AnalysisObjectManager::InitializeSceneObjects(AnalysisObject* NewAnalysisObject)
 {
-	if (APPLICATION.HasConsoleWindow())
+	if (APPLICATION.GetGraphicsMode() == FEGraphicsMode::None)
 		return;
 
 	if (NewAnalysisObject == nullptr)
@@ -1556,7 +1562,7 @@ bool AnalysisObjectManager::SaveToRUGFile(std::string FilePath, std::string* Err
 			if (CurrentEntity != nullptr)
 				bVisibleInScene = CurrentEntity->IsVisible();
 			int VisibleInScene = bVisibleInScene;
-			if (APPLICATION.HasConsoleWindow())
+			if (APPLICATION.GetGraphicsMode() == FEGraphicsMode::None)
 				VisibleInScene = 1;
 			File.write((char*)&VisibleInScene, sizeof(int));
 
@@ -1615,6 +1621,12 @@ void AnalysisObjectManager::LoadMeshDataFromRUGFile(std::fstream& File, Analysis
 void AnalysisObjectManager::CreateMeshFromRUGFileData(AnalysisObject* Object)
 {
 	MeshAnalysisData* AnalysisData = Object->GetMeshAnalysisData();
+	if (APPLICATION.GetGraphicsMode() == FEGraphicsMode::None)
+	{
+		CalculateGeometryData(AnalysisData);
+		return;
+	}
+
 	const FEUUID GeometryThreadID = THREAD_POOL.CreateLightThread();
 	THREAD_POOL.ExecuteLightThread(GeometryThreadID, [&]() { CalculateGeometryData(AnalysisData); });
 
@@ -1632,6 +1644,31 @@ void AnalysisObjectManager::CreateMeshFromRUGFileData(AnalysisObject* Object)
 
 	THREAD_POOL.WaitForLightThread(GeometryThreadID);
 	THREAD_POOL.RemoveLightThread(GeometryThreadID);
+}
+
+void AnalysisObjectManager::CreatePointCloudFromRUGFileData(AnalysisObject* Object, std::vector<FEPointCloudVertex>& Points)
+{
+	FEAABB PointCloudAABB;
+	if (APPLICATION.GetGraphicsMode() == FEGraphicsMode::None)
+	{
+		glm::vec3 Min = glm::vec3(std::numeric_limits<float>::max());
+		glm::vec3 Max = glm::vec3(-std::numeric_limits<float>::max());
+		for (const FEPointCloudVertex& Point : Points)
+		{
+			Min = glm::min(Min, glm::vec3(Point.X, Point.Y, Point.Z));
+			Max = glm::max(Max, glm::vec3(Point.X, Point.Y, Point.Z));
+		}
+
+		PointCloudAABB = FEAABB(Min, Max);
+	}
+	else
+	{
+		FEPointCloud* NewPointCloud = RESOURCE_MANAGER.RawDataToFEPointCloud(Points, "", FEUUID(), false, true);
+		Object->EngineResource = NewPointCloud;
+		PointCloudAABB = NewPointCloud->GetAABB();
+	}
+
+	Object->AnalysisData = ExtractAdditionalGeometryData(Points, PointCloudAABB);
 }
 
 void AnalysisObjectManager::LoadPointCloudDataFromRUGFile(std::fstream& File, AnalysisObject* Object, std::vector<FEPointCloudVertex>& Points, RUGArrayReader& Reader)
@@ -2008,9 +2045,7 @@ bool AnalysisObjectManager::LoadRUGFile_V0_9_1(std::string FilePath)
 		}
 		else
 		{
-			FEPointCloud* NewPointCloud = RESOURCE_MANAGER.RawDataToFEPointCloud(Points, "", FEUUID(), false, true);
-			NewAnalysisObject->EngineResource = NewPointCloud;
-			NewAnalysisObject->AnalysisData = ExtractAdditionalGeometryData(Points, NewPointCloud->GetAABB());
+			CreatePointCloudFromRUGFileData(NewAnalysisObject, Points);
 		}
 
 		THREAD_POOL.WaitForLightThread(LayersThreadID);

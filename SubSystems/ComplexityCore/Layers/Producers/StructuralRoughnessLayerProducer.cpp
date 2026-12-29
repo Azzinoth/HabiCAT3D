@@ -13,7 +13,7 @@ StructuralRoughnessLayerProducer::StructuralRoughnessLayerProducer()
 {
 	JITTER_MANAGER.SetOnCalculationsEndCallback(OnJitterCalculationsEnd);
 
-	if (!APPLICATION.HasConsoleWindow())
+	if (APPLICATION.GetGraphicsMode() != FEGraphicsMode::None)
 		DEVELOPER_MODE.AddOnDebugGridSelectedCellChangedCallback(OnDebugGridSelectedCellChanged);
 }
 

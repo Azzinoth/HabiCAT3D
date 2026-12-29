@@ -161,7 +161,7 @@ void UpdateManager::AfterRequest(void* OutputData)
 
 void UpdateManager::CheckAsync()
 {
-	if (APPLICATION.HasConsoleWindow())
+	if (APPLICATION.GetGraphicsMode() == FEGraphicsMode::None)
 		return;
 
 	JobData* Data = new JobData();

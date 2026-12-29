@@ -50,8 +50,9 @@ void WaitModalPopup::Render()
 	// ImGui hides a popup on its first frame and centers it only after the second one.
 	if (PresentedFrames >= 3)
 	{
-		if (CurrentPopupData.AfterPopupWasRendered != nullptr)
-			CurrentPopupData.AfterPopupWasRendered();
+		const std::function<void()> AfterPopupWasRendered = std::move(CurrentPopupData.AfterPopupWasRendered);
+		if (AfterPopupWasRendered != nullptr)
+			AfterPopupWasRendered();
 
 		CurrentPopupData.AfterPopupWasRendered = nullptr;
 		bActive = false;

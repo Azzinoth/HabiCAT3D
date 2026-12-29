@@ -4,7 +4,7 @@ using namespace SceneGraphUI;
 
 ObjectViewerWindow::ObjectViewerWindow()
 {
-	if (!APPLICATION.HasConsoleWindow())
+	if (APPLICATION.GetGraphicsMode() != FEGraphicsMode::None)
 	{
 		VisibilityOnIcon = RESOURCE_MANAGER.LoadPNGTexture("Resources/visibility_on.png", "VisibilityOnIcon");
 		VisibilityOffIcon = RESOURCE_MANAGER.LoadPNGTexture("Resources/visibility_off.png", "VisibilityOffIcon");

@@ -72,6 +72,9 @@ AnnotationData::AnnotationData(FEUUID AnalysisObjectID)
 
 AnnotationData::~AnnotationData()
 {
+	if (APPLICATION.GetGraphicsMode() == FEGraphicsMode::None)
+		return;
+
 	FEEntity* Entity = GetEntity();
 	MAIN_SCENE_MANAGER.GetMainScene()->DeleteEntity(Entity);
 
@@ -100,6 +103,9 @@ FEEntity* AnnotationData::GetEntity()
 
 void AnnotationData::UpdateColorInfoOnGPU()
 {
+	if (APPLICATION.GetGraphicsMode() == FEGraphicsMode::None)
+		return;
+
 	std::vector<glm::vec4> Colors;
 	for (size_t i = 0; i < UsedAnnotations.size(); i++)
 		Colors.push_back(UsedAnnotations[i].Color);
@@ -298,7 +304,8 @@ AnnotationManager::~AnnotationManager() {}
 void AnnotationManager::Initialize()
 {
 	ANALYSIS_OBJECT_MANAGER.AddOnObjectDeleteCallback(AnnotationManager::OnAnalysisObjectDelete);
-	LAYER_MANAGER.AddActiveLayerChangedCallback(AnnotationManager::OnLayerChange);
+	if (APPLICATION.GetGraphicsMode() != FEGraphicsMode::None)
+		LAYER_MANAGER.AddActiveLayerChangedCallback(AnnotationManager::OnLayerChange);
 }
 
 void AnnotationManager::AddOnAnnotationColorChangedCallback(std::function<void(AnnotationData*, int)> Callback)
@@ -499,7 +506,7 @@ void AnnotationManager::InitalizeBuffer(AnnotationData* Data)
 
 void AnnotationManager::UpdateBuffer(AnnotationData* Data)
 {
-	if (Data == nullptr)
+	if (Data == nullptr || APPLICATION.GetGraphicsMode() == FEGraphicsMode::None)
 		return;
 
 	AnalysisObject* Object = ANALYSIS_OBJECT_MANAGER.GetAnalysisObjectByID(Data->AnalysisObjectID);

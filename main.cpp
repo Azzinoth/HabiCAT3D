@@ -36,13 +36,13 @@ void AfterNewResourceLoads(AnalysisObject* NewObject)
 
 	ResourceAnalysisData* AnalysisData = NewObject->GetAnalysisData();
 
-	if (!APPLICATION.HasConsoleWindow())
+	if (APPLICATION.GetGraphicsMode() != FEGraphicsMode::None)
 	{
 		ActiveEntity->GetComponent<FETransformComponent>().SetPosition(-AnalysisData->GetAABB().GetCenter());
 		AnalysisData->Position->SetPosition(-AnalysisData->GetAABB().GetCenter());
 	}
 
-	if (!APPLICATION.HasConsoleWindow())
+	if (APPLICATION.GetGraphicsMode() != FEGraphicsMode::None)
 	{
 		if (ANALYSIS_OBJECT_MANAGER.GetAnalysisObjectCount() == 1)
 			SETTINGS_WINDOW.SetIsArcBallCamera(true);
@@ -271,6 +271,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
 		Console->SetTitle("HabiCAT3D console");
 
 		ENGINE.InitHeadless();
+		ANNOTATION_MANAGER.Initialize();
 
 		bool bRunTestsRequested = false;
 		if (!ParsedCommandActions.empty())

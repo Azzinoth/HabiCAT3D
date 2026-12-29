@@ -75,6 +75,7 @@ private:
 
 	void LoadLayersDataFromRUGFile(std::fstream& File, AnalysisObject* Object, RUGArrayReader& Reader);
 	void CreateMeshFromRUGFileData(AnalysisObject* Object);
+	void CreatePointCloudFromRUGFileData(AnalysisObject* Object, std::vector<FEPointCloudVertex>& Points);
 	void SaveLayersDataToRUGFile(std::fstream& File, AnalysisObject* Object);
 
 	void LoadAnnotationsDataFromRUGFile(std::fstream& File, AnalysisObject* Object);

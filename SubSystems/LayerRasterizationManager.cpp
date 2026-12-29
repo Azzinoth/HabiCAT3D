@@ -688,7 +688,7 @@ void LayerRasterizationManager::PrepareRawImageData()
 		ImageRawData32Bits = FlippedImageRawData32Bits;
 	}
 
-	if (!APPLICATION.HasConsoleWindow())
+	if (APPLICATION.GetGraphicsMode() != FEGraphicsMode::None)
 	{
 		ResultPreview = RESOURCE_MANAGER.RawDataToFETexture(FinalImageRawData.data(), CurrentResolution, CurrentResolution);
 
@@ -708,7 +708,7 @@ bool LayerRasterizationManager::SaveToFile(std::string FilePath, SaveMode SaveMo
 	if (Grid.size() == 0)
 		return false;
 
-	if (!APPLICATION.HasConsoleWindow() && ResultPreview == nullptr)
+	if (APPLICATION.GetGraphicsMode() != FEGraphicsMode::None && ResultPreview == nullptr)
 		return false;
 
 	if (SaveMode != SaveAsPNG && SaveMode != SaveAsTIF && SaveMode != SaveAs32bitTIF)
@@ -749,7 +749,7 @@ bool LayerRasterizationManager::SaveToFile(std::string FilePath, SaveMode SaveMo
 	}
 
 	unsigned char* RawImageData = nullptr;
-	if (APPLICATION.HasConsoleWindow())
+	if (APPLICATION.GetGraphicsMode() == FEGraphicsMode::None)
 	{
 		RawImageData = FinalImageRawData.data();
 	}
@@ -767,13 +767,13 @@ bool LayerRasterizationManager::SaveToFile(std::string FilePath, SaveMode SaveMo
 		// RGBA image.
 		if (!GDALPlugin->SaveByteGeoTIFF(FilePath, CurrentResolution, CurrentResolution, 4, RawImageData, Settings))
 		{
-			if (!APPLICATION.HasConsoleWindow())
+			if (APPLICATION.GetGraphicsMode() != FEGraphicsMode::None)
 				delete[] RawImageData;
 			return false;
 		}
 	}
 
-	if (!APPLICATION.HasConsoleWindow())
+	if (APPLICATION.GetGraphicsMode() != FEGraphicsMode::None)
 		delete[] RawImageData;
 	return true;
 }
