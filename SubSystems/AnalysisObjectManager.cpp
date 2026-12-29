@@ -1218,7 +1218,9 @@ void AnalysisObjectManager::SaveToRUGFileAskForFilePath()
 {
 	FILE_SYSTEM.SaveFileDialog("", RUGOSITY_SAVE_FILE_FILTER, [](const std::string& FilePath, int ChosenFilterIndex) {
 		WAIT_MODAL_POPUP.OpenPopup("Saving Resource", "Please wait while the resource is being saved...", [FilePath]() {
-			ANALYSIS_OBJECT_MANAGER.SaveToRUGFile(FilePath);
+			std::string ErrorMessage;
+			if (!ANALYSIS_OBJECT_MANAGER.SaveToRUGFile(FilePath, &ErrorMessage))
+				UI.ShowMessage("File was not saved", ErrorMessage);
 		});
 		return true;
 	});
@@ -1495,21 +1497,31 @@ void AnalysisObjectManager::LoadAnnotationsDataFromRUGFile(std::fstream& File, A
 	ANNOTATION_MANAGER.UpdateBuffer(NewAnnotationData);
 }
 
-bool AnalysisObjectManager::SaveToRUGFile(std::string FilePath)
+bool AnalysisObjectManager::SaveToRUGFile(std::string FilePath, std::string* ErrorMessage)
 {
-	if (FilePath.empty())
+	auto OnError = [&](const std::string& Reason) {
+		std::string Message = "Failed to save file: " + FilePath + "\n" + Reason;
+		if (FILE_SYSTEM.DoesFileExist(FilePath))
+			Message += "\nThe previous version of the file was not changed.";
+
+		LOG.Add(Message);
+		if (ErrorMessage != nullptr)
+			*ErrorMessage = Message;
+
 		return false;
+	};
+
+	if (FilePath.empty())
+		return OnError("The path is empty.");
 
 	if (FilePath.find(".rug") == std::string::npos)
 		FilePath += ".rug";
 
+	const std::string TemporaryFilePath = FilePath + ".tmp";
 	std::fstream File;
-	File.open(FilePath, std::ios::out | std::ios::binary);
+	File.open(TemporaryFilePath, std::ios::out | std::ios::binary);
 	if (!File.is_open())
-	{
-		LOG.Add(std::string("Can't open file: ") + FilePath + " in function SaveToRUGFile.");
-		return false;
-	}
+		return OnError("A new file can't be created in this folder.");
 
 	float Version = APPLICATION_VERSION_FLOAT;
 	File.write((char*)&Version, sizeof(float));
@@ -1557,6 +1569,21 @@ bool AnalysisObjectManager::SaveToRUGFile(std::string FilePath)
 	}
 
 	File.close();
+	if (File.fail())
+	{
+		FILE_SYSTEM.RemoveFile(TemporaryFilePath);
+
+		std::string Reason = "The file could not be written completely.";
+		const FEDiskInfo Disk = SYSTEM_INFORMATION.GetDiskInfo(FilePath);
+		if (!Disk.Path.empty())
+			Reason += " " + std::to_string(Disk.AvailableBytes / (1024 * 1024)) + " MB available on " + Disk.Path;
+
+		return OnError(Reason);
+	}
+
+	if (!FILE_SYSTEM.RenameFile(TemporaryFilePath, FilePath))
+		return OnError("The existing file is read only or open in another program. The new version was saved as " + TemporaryFilePath);
+
 	return true;
 }
 

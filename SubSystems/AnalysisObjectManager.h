@@ -23,7 +23,7 @@ public:
 	void LoadResource(std::string FilePath);
 	AnalysisObject* CreateAnalysisObject(std::vector<FEPointCloudVertex>& RawPointCloudData, std::string ObjectName = "Unnamed Point Cloud");
 
-	bool SaveToRUGFile(std::string FilePath);
+	bool SaveToRUGFile(std::string FilePath, std::string* ErrorMessage = nullptr);
 	void SaveToRUGFileAskForFilePath();
 
 	size_t GetAnalysisObjectCount();

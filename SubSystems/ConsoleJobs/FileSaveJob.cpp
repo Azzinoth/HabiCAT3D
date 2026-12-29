@@ -43,9 +43,10 @@ bool FileSaveJob::Execute(void* InputData, void* OutputData)
 	if (ActiveObject == nullptr)
 		return false;
 
-	if (!ANALYSIS_OBJECT_MANAGER.SaveToRUGFile(FilePath))
+	std::string ErrorMessage;
+	if (!ANALYSIS_OBJECT_MANAGER.SaveToRUGFile(FilePath, &ErrorMessage))
 	{
-		OutputConsoleTextWithColor("Failed to save file: " + FilePath + ". Please check that the path is valid and the folder exists.", 255, 0, 0);
+		OutputConsoleTextWithColor(ErrorMessage, 255, 0, 0);
 		return false;
 	}
 

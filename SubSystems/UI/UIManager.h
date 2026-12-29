@@ -20,6 +20,7 @@ public:
 	void SetOutputSelectionToFile(bool NewValue);
 
 	bool IsProgressModalPopupOpen();
+	void ShowMessage(const std::string& Title, const std::string& Message);
 
 	FEWeightedHistogram* GetHistogramPointer();
 private:
@@ -57,6 +58,11 @@ private:
 	bool bShouldOpenAboutWindow = false;
 	void ShowAboutDialog();
 	void RenderAboutWindow();
+
+	std::string MessageTitle;
+	std::string MessageText;
+	bool bMessageWindowActive = false;
+	void RenderMessageWindow();
 
 	static void OnLayerChange();
 	static void OnAnnotationColorChanged(AnnotationData* ChangedAnnotationData, int AnnotationID);

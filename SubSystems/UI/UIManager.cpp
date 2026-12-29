@@ -157,6 +157,7 @@ void UIManager::Render()
 	LOAD_PHOTOGRAMMETRY_WINDOW.Render();
 	ANNOTATION_MANAGER.Render();
 	WAIT_MODAL_POPUP.Render();
+	RenderMessageWindow();
 
 	if (UI.bShouldOpenProgressPopup)
 	{
@@ -975,6 +976,38 @@ void UIManager::RenderAboutWindow()
 
 		ImGui::EndPopup();
 	}
+}
+
+void UIManager::ShowMessage(const std::string& Title, const std::string& Message)
+{
+	MessageTitle = Title;
+	MessageText = Message;
+	bMessageWindowActive = true;
+}
+
+void UIManager::RenderMessageWindow()
+{
+	if (bMessageWindowActive && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId))
+		ImGui::OpenPopup(MessageTitle.c_str());
+
+	ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+	if (!ImGui::BeginPopupModal(MessageTitle.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove))
+		return;
+
+	ImGui::PushTextWrapPos(600.0f);
+	ImGui::TextUnformatted(MessageText.c_str());
+	ImGui::PopTextWrapPos();
+	ImGui::Separator();
+
+	const float ButtonWidth = 210.0f;
+	ImGui::SetCursorPosX((ImGui::GetWindowWidth() - ButtonWidth) / 2.0f);
+	if (ImGui::Button("Close", ImVec2(ButtonWidth, 25.0f)))
+	{
+		bMessageWindowActive = false;
+		ImGui::CloseCurrentPopup();
+	}
+
+	ImGui::EndPopup();
 }
 
 void UIManager::OnAnnotationColorChanged(AnnotationData* ChangedAnnotationData, int AnnotationID)
