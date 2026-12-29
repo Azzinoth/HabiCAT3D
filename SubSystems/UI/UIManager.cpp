@@ -796,8 +796,22 @@ void UIManager::RenderHistogramWindow()
 			float MinValueSelected = LAYER_MANAGER.GetActiveLayer()->GetMin() + (LAYER_MANAGER.GetActiveLayer()->GetMax() - LAYER_MANAGER.GetActiveLayer()->GetMin()) * HistogramSelectRegionMin.GetRangePosition();
 			float MaxValueSelected = LAYER_MANAGER.GetActiveLayer()->GetMin() + (LAYER_MANAGER.GetActiveLayer()->GetMax() - LAYER_MANAGER.GetActiveLayer()->GetMin()) * HistogramSelectRegionMax.GetRangePosition();
 
-			glm::vec2 MinValueDistribution = UI_INSPECTOR.CalculateWeightDistributionAtValue(LAYER_MANAGER.GetActiveLayer(), MinValueSelected);
-			glm::vec2 MaxValueDistribution = UI_INSPECTOR.CalculateWeightDistributionAtValue(LAYER_MANAGER.GetActiveLayer(), MaxValueSelected);
+			static FEUUID LastLayerID;
+			static float LastMinValueSelected = 0.0f;
+			static float LastMaxValueSelected = 0.0f;
+			static glm::dvec2 MinValueDistribution;
+			static glm::dvec2 MaxValueDistribution;
+
+			const bool bLayerChanged = LastLayerID != ActiveLayer->GetID();
+			if (bLayerChanged || LastMinValueSelected != MinValueSelected)
+				MinValueDistribution = UI_INSPECTOR.CalculateWeightDistributionAtValue(ActiveLayer, MinValueSelected);
+
+			if (bLayerChanged || LastMaxValueSelected != MaxValueSelected)
+				MaxValueDistribution = UI_INSPECTOR.CalculateWeightDistributionAtValue(ActiveLayer, MaxValueSelected);
+
+			LastLayerID = ActiveLayer->GetID();
+			LastMinValueSelected = MinValueSelected;
+			LastMaxValueSelected = MaxValueSelected;
 
 			AnalysisObject* ActiveObject = ANALYSIS_OBJECT_MANAGER.GetActiveAnalysisObject();
 			float PercentageOfWeightSelected = 0.0f;

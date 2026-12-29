@@ -197,7 +197,7 @@ class FEGraphRender
 	ImVec2 GraphCanvasSize = ImVec2(50, 50);
 
 	bool bCacheIsDirty = true;
-	std::vector<std::vector<ImColor>> CacheGraph;
+	std::vector<std::vector<FEStackBounds>> CacheStackBounds;
 	bool bIsMouseHovering = false;
 
 	int OutlineThickness = 3;

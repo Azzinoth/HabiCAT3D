@@ -775,8 +775,8 @@ glm::dvec2 UIInspector::CalculateWeightDistributionAtValue(DataLayer* Layer, flo
 	if (Layer == nullptr || Layer->ElementsToData.empty())
 		return glm::dvec2(0.0);
 
-	float WeightBelowOrEqual = 0.0;
-	float WeightAbove = 0.0;
+	double WeightBelowOrEqual = 0.0;
+	double WeightAbove = 0.0;
 	switch (ActiveObject->GetType())
 	{
 		case DATA_SOURCE_TYPE::MESH:
@@ -789,11 +789,11 @@ glm::dvec2 UIInspector::CalculateWeightDistributionAtValue(DataLayer* Layer, flo
 			{
 				if (Layer->ElementsToData[i] <= Value)
 				{
-					WeightBelowOrEqual += float(CurrentMeshAnalysisData->TrianglesArea[i]);
+					WeightBelowOrEqual += CurrentMeshAnalysisData->TrianglesArea[i];
 				}
 				else
 				{
-					WeightAbove += float(CurrentMeshAnalysisData->TrianglesArea[i]);
+					WeightAbove += CurrentMeshAnalysisData->TrianglesArea[i];
 				}
 			}
 			break;

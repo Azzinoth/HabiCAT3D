@@ -541,6 +541,7 @@ float FEGraphRender::GetCeiling()
 void FEGraphRender::SetCeiling(float NewValue)
 {
 	Ceiling = NewValue;
+	InvalidateCache();
 }
 
 void FEGraphRender::AddDataPoints(std::vector<FEGraphDataPoint> NewDataPoints)
@@ -819,20 +820,10 @@ GraphQueryResult FEGraphRender::QueryGraph(float XNormalized, float YNormalized,
 		return Result;
 
 	// Find left neighbor.
-	int LeftNeighborIndex = 0;
-	for (int j = 0; j < int(DataPoints.size()) - 1; j++)
-	{
-		double XValue = DataPoints[j].XValue;
-		double DataPointXNormalized = (XValue - GlobalXValueBounds.x) / (GlobalXValueBounds.y - GlobalXValueBounds.x);
-		if (DataPointXNormalized <= XNormalized)
-		{
-			LeftNeighborIndex = j;
-		}
-		else
-		{
-			break;
-		}
-	}
+	auto FirstPointOnTheRight = std::partition_point(DataPoints.begin(), DataPoints.end() - 1, [&](const FEGraphDataPoint& DataPoint) {
+		return (DataPoint.XValue - GlobalXValueBounds.x) / (GlobalXValueBounds.y - GlobalXValueBounds.x) <= XNormalized;
+	});
+	int LeftNeighborIndex = std::max(0, static_cast<int>(FirstPointOnTheRight - DataPoints.begin()) - 1);
 
 	Result.ControlPointIndex0 = std::max(0, LeftNeighborIndex - 1);
 	Result.ControlPointIndex1 = LeftNeighborIndex;
@@ -897,26 +888,14 @@ void FEGraphRender::Render()
 	if (CurrentWindow != nullptr)
 		WindowPosition = CurrentWindow->Pos;
 
-	int SizeX = static_cast<int>(Size.x);
+	InputUpdate();
 
 	if (bCacheIsDirty)
 	{
-		int SizeY = static_cast<int>(Size.y);
-
-		CacheGraph.clear();
-		CacheGraph.resize(SizeX);
-		
-		for (size_t i = 0; i < SizeX; i++)
-		{
-			CacheGraph[i].resize(SizeY);
-			for (size_t j = 0; j < SizeY; j++)
-			{
-				CacheGraph[i][j] = ImColor(0.0f, 0.0f, 0.0f, 0.0f);
-			}
-		}
+		CacheStackBounds.clear();
+		for (size_t i = 0; i < Size.x; i++)
+			CacheStackBounds.push_back(GetStackBoundsAtX(i / Size.x));
 	}
-
-	InputUpdate();
 
 	if (!StackIDToDataPointsMap.empty())
 	{
@@ -933,13 +912,15 @@ void FEGraphRender::Render()
 
 				float CurrentStackNormalizedGlobalBottom = static_cast<float>(StackInfo->YNormalizedPositionBounds.x);
 				float CurrentStackNormalizedGlobalTop = static_cast<float>(StackInfo->YNormalizedPositionBounds.y);
+				int GradientYPixelBottom = GraphBottom - static_cast<int>(std::max(0.0f, CurrentStackNormalizedGlobalBottom) * Size.y);
+				int GradientYPixelTop = GraphBottom - static_cast<int>(std::ceil(std::max(0.0f, CurrentStackNormalizedGlobalTop) * Size.y));
 
 				for (size_t j = 0; j < Size.x; j++)
 				{
 					float XNormalized = j / Size.x;
 
 					// Code to ensure proper stack order and height.
-					FEStackBounds Bound = GetStackBoundAtX(StacksInfo[i].ID, XNormalized);
+					const FEStackBounds& Bound = CacheStackBounds[j][i];
 					float NormalizedPixelHeight = 1.0f / Size.y;
 
 					bool bSmallerThanOnePixel = false;
@@ -966,21 +947,21 @@ void FEGraphRender::Render()
 
 					if (!bSmallerThanOnePixel)
 					{
-						for (int y = YStart; y <= YEnd; y++)
-						{
-							ImVec2 MinPosition = ImVec2(Position.x + XPosition, static_cast<float>(y));
-							ImVec2 MaxPosition = ImVec2(Position.x + XPosition + 1, static_cast<float>(y + 1));
-							ImGui::GetWindowDrawList()->AddRectFilled(WindowPosition + MinPosition,
-																	  WindowPosition + MaxPosition,
-																	  CurrentColor);
-						}
+						ImVec2 MinPosition = ImVec2(Position.x + XPosition, static_cast<float>(YStart));
+						ImVec2 MaxPosition = ImVec2(Position.x + XPosition + 1, static_cast<float>(YEnd + 1));
+						ImGui::GetWindowDrawList()->AddRectFilled(WindowPosition + MinPosition,
+																  WindowPosition + MaxPosition,
+																  CurrentColor);
 					}
 
 					int CurrentStackYPixelBottom = GraphBottom - static_cast<int>(CurrentStackYNormalizedBottom * Size.y);
-					if (bFillGraph)
+					if (bFillGraph && CurrentStackYPixelBottom > CurrentStackYPixelTop)
 					{
-						for (int k = CurrentStackYPixelBottom; k > CurrentStackYPixelTop; k--)
+						int PartYPixelBottom = CurrentStackYPixelBottom;
+						ImColor PartBottomColor = CurrentColor;
+						for (int k : { CurrentStackYPixelBottom, GradientYPixelBottom, GradientYPixelTop, CurrentStackYPixelTop })
 						{
+							k = std::clamp(k, CurrentStackYPixelTop, CurrentStackYPixelBottom);
 							float YNormalized = (float(GraphBottom) - float(k)) / Size.y;
 							if (bUseGradientColors)
 							{
@@ -1001,11 +982,17 @@ void FEGraphRender::Render()
 								CurrentColor = ImLerp(StartGradientColor.Value, EndGradientColor.Value, GradientFactor);
 							}
 
-							ImVec2 MinPosition = ImVec2(Position.x + XPosition, static_cast<float>(k - 1));
-							ImVec2 MaxPosition = ImVec2(Position.x + XPosition + 1, static_cast<float>(k));
-							ImGui::GetWindowDrawList()->AddRectFilled(WindowPosition + MinPosition,
-																	  WindowPosition + MaxPosition,
-																	  CurrentColor);
+							if (k < PartYPixelBottom)
+							{
+								ImVec2 MinPosition = ImVec2(Position.x + XPosition, static_cast<float>(k));
+								ImVec2 MaxPosition = ImVec2(Position.x + XPosition + 1, static_cast<float>(PartYPixelBottom));
+								ImGui::GetWindowDrawList()->AddRectFilledMultiColor(WindowPosition + MinPosition,
+																					WindowPosition + MaxPosition,
+																					CurrentColor, CurrentColor, PartBottomColor, PartBottomColor);
+							}
+
+							PartYPixelBottom = k;
+							PartBottomColor = CurrentColor;
 						}
 					}
 
