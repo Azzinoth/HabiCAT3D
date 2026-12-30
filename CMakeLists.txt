@@ -356,4 +356,4 @@ include_directories(
 	"ThirdParty/"
 )
 
-fe_add_version_info(HabiCAT3D HabiCAT3D_ 0.9.5 SUFFIX WIP)
+fe_add_version_info(HabiCAT3D HabiCAT3D_ 0.9.5)
